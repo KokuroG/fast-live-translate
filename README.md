@@ -49,27 +49,59 @@
 
 ```text
 fast-live-translate/
-├── start.bat / start.ps1   # Windows 一键初始化与启动脚本
-├── TRANSLATOR.md           # 实时翻译与后台术语研究提示词模板
-├── DESIGN.md               # 界面设计令牌与规范文档
-├── .env.example            # 环境变量模板
-├── backend/                # Python 3.13 音频采集、Live 翻译、术语研究与 FastAPI 服务
-├── desktop/                # pnpm + TypeScript + Electron + React 客户端
-└── data/                   # 运行时字幕记录、术语库与本地配置（默认忽略）
+├── .env.example              # 环境变量示例
+├── DESIGN.md                 # UI 设计系统规范（v1.0.0）
+├── TRANSLATOR.md             # 实时同传与术语核验系统提示词模板
+├── start.bat / start.ps1     # Windows 一键初始化与启动脚本
+├── backend/                  # Python 3.13 后端
+│   ├── pyproject.toml
+│   ├── src/flt_backend/
+│   │   ├── config.py         # 配置模型与默认值
+│   │   ├── main.py           # 服务入口
+│   │   ├── audio/            # 窗口枚举与双模式音频采集重采样
+│   │   ├── live/             # Gemini Live 同传引擎与提示词加载
+│   │   ├── research/         # 后台联网术语核验与主题识别
+│   │   ├── glossary/         # 术语表持久化与管理
+│   │   ├── storage/          # 转录历史存储
+│   │   └── server/           # FastAPI REST 与 WebSocket 服务
+│   └── tests/                # 后端单元测试
+└── desktop/                  # Electron + React 19 桌面端
+    ├── package.json
+    ├── electron/             # Electron 主进程与 preload 脚本
+    └── src/
+        ├── control/          # 主控制面板（ControlApp）
+        ├── overlay/          # 透明置顶字幕悬浮窗（OverlayApp）
+        ├── components/       # 通用 UI 组件
+        └── styles/           # 全局样式与设计 Token
 ```
 
-## 开发测试与发行版打包
+## 后端 API 概览
+
+默认服务地址为 `http://127.0.0.1:18765`，并通过 WebSocket 向前端推送实时音量电平、流式/定稿字幕与术语更新事件：
+
+- **基础与窗口**：`GET /api/health`、`GET /api/windows`
+- **配置管理**：`GET /api/config`、`PATCH /api/config`
+- **会话控制**：`POST /api/session/start`、`POST /api/session/stop`
+- **术语表管理**：`GET /api/glossaries`、`POST /api/glossaries/import`、`POST /api/glossaries/toggle`、`POST /api/glossaries/term`、`DELETE /api/glossaries/term`
+- **历史记录**：`GET /api/transcripts`、`POST /api/transcripts/open-dir`
+- **调试接口**：设置 `FLT_TEST_MODE=1` 后可使用 `POST /api/test/emit-sample` 推送测试字幕事件
+
+## 测试与打包
 
 ```powershell
-# 运行后端单元测试
-backend\.venv\Scripts\pytest.exe backend\tests
+# 后端单元测试
+cd backend
+pytest
 
-# 运行前端类型检查与单元测试
-pnpm --dir desktop run typecheck
-pnpm --dir desktop run test
+# 前端类型检查与单元测试
+cd desktop
+pnpm typecheck
+pnpm test
 
-# 构建并打包 Windows 绿色免安装发行版（输出至 desktop/release/win-unpacked/）
-pnpm --dir desktop run package
+# 构建并打包桌面端（输出至 desktop/release）
+pnpm package
 ```
 
-使用打包后的 Windows 发行版时，首次运行前在解压目录执行 `init-backend.bat` 初始化内置 `resources\backend` Python 3.13 虚拟环境，随后双击 `Fast-live-Translate.exe` 启动。
+## 许可证
+
+当前仓库依照 MIT Licence 许可证开源发布。
