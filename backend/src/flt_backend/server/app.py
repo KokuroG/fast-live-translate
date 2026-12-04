@@ -95,8 +95,16 @@ class RuntimeContainer:
             on_level=self._on_audio_level,
         )
 
+        translator_path = self.config_manager.project_root / "TRANSLATOR.md"
+        if not translator_path.exists():
+            resources_root = os.getenv("FLT_RESOURCES_ROOT", "").strip()
+            if resources_root:
+                candidate = Path(resources_root) / "TRANSLATOR.md"
+                if candidate.exists():
+                    translator_path = candidate
+
         self.live_engine = LiveTranslatorEngine(
-            translator_md_path=self.config_manager.project_root / "TRANSLATOR.md",
+            translator_md_path=translator_path,
             glossary_store=self.glossary_store,
             transcript_store=self.transcript_store,
             on_event=self.broadcast,
@@ -104,7 +112,7 @@ class RuntimeContainer:
         )
 
         self.term_researcher = TermResearcher(
-            translator_md_path=self.config_manager.project_root / "TRANSLATOR.md",
+            translator_md_path=translator_path,
             transcript_store=self.transcript_store,
             glossary_store=self.glossary_store,
             get_config=lambda: self.config_manager.config,

@@ -26,9 +26,12 @@ AudioMode = Literal["process_loopback", "system_loopback"]
 def resolve_project_root() -> Path:
     """定位项目根目录路径。
 
-    返回包含 backend 与 desktop 的项目根目录 Path 对象；
-    若在打包或特殊目录结构下未命中，则回退至当前工作目录。
+    优先读取环境变量 FLT_PROJECT_ROOT；若未设置，则向上查找包含
+    backend 目录的路径，未命中时回退至当前工作目录。
     """
+    env_root = os.getenv("FLT_PROJECT_ROOT", "").strip()
+    if env_root:
+        return Path(env_root).resolve()
     current = Path(__file__).resolve()
     for parent in current.parents:
         if (parent / "TRANSLATOR.md").exists() or (parent / "backend").is_dir():
