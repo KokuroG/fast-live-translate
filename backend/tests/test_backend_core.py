@@ -14,7 +14,7 @@ from flt_backend.audio.capture_manager import (
     compute_rms_level,
     resample_pcm16_to_16k_mono,
 )
-from flt_backend.config import AppConfig, ConfigManager
+from flt_backend.config import AppConfig, ConfigManager, resolve_project_root
 from flt_backend.glossary.glossary_store import GlossaryStore
 from flt_backend.live.prompt_loader import (
     parse_translator_sections,
@@ -311,3 +311,11 @@ def test_onboarding_state_follows_env_and_completion(tmp_path: Path, monkeypatch
         after_delete = client.get("/api/config").json()
         assert after_delete["env_exists"] is False
         assert after_delete["needs_onboarding"] is True
+
+
+def test_resolve_project_root_prefers_env_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """验证设置 FLT_PROJECT_ROOT 环境变量时 resolve_project_root 返回指定路径。"""
+    custom_root = tmp_path / "portable-data"
+    custom_root.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("FLT_PROJECT_ROOT", str(custom_root))
+    assert resolve_project_root() == custom_root.resolve()

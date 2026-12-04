@@ -47,22 +47,42 @@ function checkBackendReady(): Promise<boolean> {
 }
 
 /**
- * 若本地后端尚未运行，则拉起 Python 3.13 听译后端子进程并等待就绪。
+ * 若本地后端尚未运行，则拉起 Python 3.13 听译后端子进程或打包后的独立后端并等待就绪。
  */
 async function ensureBackendRunning(): Promise<void> {
   if (await checkBackendReady()) {
     return;
   }
 
-  const projectRoot = path.resolve(__dirname, "..", "..");
-  const venvPython = path.join(projectRoot, "backend", ".venv", "Scripts", "python.exe");
-  const pythonCmd = fs.existsSync(venvPython) ? venvPython : "python";
+  let command = "";
+  let args: string[] = [];
+  let runtimeRoot = "";
 
-  backendProcess = spawn(pythonCmd, ["-m", "flt_backend.main"], {
-    cwd: projectRoot,
+  if (app.isPackaged) {
+    runtimeRoot = app.getPath("userData");
+    fs.mkdirSync(runtimeRoot, { recursive: true });
+
+    const bundledTranslator = path.join(process.resourcesPath, "TRANSLATOR.md");
+    const userTranslator = path.join(runtimeRoot, "TRANSLATOR.md");
+    if (!fs.existsSync(userTranslator) && fs.existsSync(bundledTranslator)) {
+      fs.copyFileSync(bundledTranslator, userTranslator);
+    }
+
+    command = path.join(process.resourcesPath, "backend", "flt-backend.exe");
+    args = [];
+  } else {
+    runtimeRoot = path.resolve(__dirname, "..", "..");
+    const venvPython = path.join(runtimeRoot, "backend", ".venv", "Scripts", "python.exe");
+    command = fs.existsSync(venvPython) ? venvPython : "python";
+    args = ["-m", "flt_backend.main"];
+  }
+
+  let exitedEarly = false;
+  backendProcess = spawn(command, args, {
+    cwd: runtimeRoot,
     env: {
       ...process.env,
-      FLT_PROJECT_ROOT: projectRoot,
+      FLT_PROJECT_ROOT: runtimeRoot,
       FLT_BACKEND_HOST: BACKEND_HOST,
       FLT_BACKEND_PORT: String(BACKEND_PORT),
     },
@@ -70,8 +90,15 @@ async function ensureBackendRunning(): Promise<void> {
     windowsHide: true,
   });
 
-  for (let i = 0; i < 40; i += 1) {
+  backendProcess.once("exit", () => {
+    exitedEarly = true;
+  });
+
+  for (let i = 0; i < 60; i += 1) {
     if (await checkBackendReady()) {
+      return;
+    }
+    if (exitedEarly) {
       return;
     }
     await new Promise((r) => setTimeout(r, 250));

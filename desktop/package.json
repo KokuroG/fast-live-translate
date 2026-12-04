@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "test": "vitest run --pool=threads",
     "build": "vite build && tsc -p tsconfig.electron.json",
-    "package": "pnpm run build && electron-builder"
+    "package:backend": "..\\backend\\.venv\\Scripts\\python.exe -m PyInstaller --noconfirm --clean ..\\backend\\flt-backend.spec --distpath ..\\backend\\dist --workpath ..\\backend\\build",
+    "package": "pnpm run package:backend && pnpm run build && electron-builder --win nsis portable"
   },
   "dependencies": {
     "@fontsource/noto-sans-sc": "^5.2.0",
@@ -46,8 +47,40 @@
       "dist-electron/**/*",
       "electron/assets/**/*"
     ],
+    "extraResources": [
+      {
+        "from": "../backend/dist/flt-backend",
+        "to": "backend"
+      },
+      {
+        "from": "../TRANSLATOR.md",
+        "to": "TRANSLATOR.md"
+      },
+      {
+        "from": "../.env.example",
+        "to": ".env.example"
+      },
+      {
+        "from": "../README.md",
+        "to": "README.md"
+      }
+    ],
     "win": {
-      "target": "dir"
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "${productName}-${version}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-Portable.${ext}"
     }
   }
 }
