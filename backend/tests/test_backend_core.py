@@ -233,10 +233,13 @@ def test_fastapi_endpoints_and_test_mode(tmp_path: Path, monkeypatch: pytest.Mon
 
         cfg_resp = client.patch(
             "/api/config",
-            json={"target_language": "ja", "api_key": "dummy-secret-1234"},
+            json={"target_language": "es", "source_language": "ru", "api_key": "dummy-secret-1234"},
         )
         assert cfg_resp.status_code == 200
-        assert cfg_resp.json()["config"]["target_language"] == "ja"
+        assert cfg_resp.json()["config"]["target_language"] == "es"
+        assert cfg_resp.json()["config"]["source_language"] == "ru"
+        lang_codes = {item["code"] for item in cfg_resp.json()["supported_languages"]}
+        assert {"zh-CN", "en", "ja", "ko", "fr", "ru", "ar", "es"}.issubset(lang_codes)
         assert cfg_resp.json()["api_key_configured"] is True
         assert cfg_resp.json()["api_key_masked"] == "****1234"
 

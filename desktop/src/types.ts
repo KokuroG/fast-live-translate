@@ -1,6 +1,6 @@
 /** 桌面端与后端共享的数据模型类型定义。 */
 
-export type LanguageCode = "zh-CN" | "en" | "ja" | "ko" | "fr";
+export type LanguageCode = "zh-CN" | "en" | "ja" | "ko" | "fr" | "ru" | "ar" | "es";
 export type SourceLanguageCode = "auto" | LanguageCode;
 export type AudioMode = "process_loopback" | "system_loopback";
 

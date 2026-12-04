@@ -16,10 +16,13 @@ SUPPORTED_LANGUAGES: dict[str, str] = {
     "ja": "日语",
     "ko": "韩语",
     "fr": "法语",
+    "ru": "俄语",
+    "ar": "阿拉伯语",
+    "es": "西班牙语",
 }
 
-LanguageCode = Literal["zh-CN", "en", "ja", "ko", "fr"]
-SourceLanguageCode = Literal["auto", "zh-CN", "en", "ja", "ko", "fr"]
+LanguageCode = Literal["zh-CN", "en", "ja", "ko", "fr", "ru", "ar", "es"]
+SourceLanguageCode = Literal["auto", "zh-CN", "en", "ja", "ko", "fr", "ru", "ar", "es"]
 AudioMode = Literal["process_loopback", "system_loopback"]
 
 

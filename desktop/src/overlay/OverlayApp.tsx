@@ -23,6 +23,9 @@ const DEFAULT_LANGUAGES: LanguageOption[] = [
   { code: "ja", name: "日语" },
   { code: "ko", name: "韩语" },
   { code: "fr", name: "法语" },
+  { code: "ru", name: "俄语" },
+  { code: "ar", name: "阿拉伯语" },
+  { code: "es", name: "西班牙语" },
 ];
 
 const RESIZE_HANDLES: Array<{ dir: ResizeDirection; label: string }> = [
