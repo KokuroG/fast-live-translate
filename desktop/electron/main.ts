@@ -68,9 +68,9 @@ async function ensureBackendRunning(): Promise<void> {
  * 加载主界面或透明悬浮窗页面 URL。
  */
 function loadRoute(win: BrowserWindow, hashRoute: string): void {
-  const isPackaged = app.isPackaged;
+  const useDist = app.isPackaged || process.env.FLT_USE_DIST === "1";
   const htmlPath = path.join(__dirname, "..", "dist", "index.html");
-  if (!isPackaged) {
+  if (!useDist) {
     win.webContents.once("did-fail-load", () => {
       if (!win.isDestroyed() && fs.existsSync(htmlPath)) {
         void win.loadFile(htmlPath, { hash: hashRoute.replace(/^#/, "") });
