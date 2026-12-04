@@ -69,10 +69,15 @@ async function ensureBackendRunning(): Promise<void> {
  */
 function loadRoute(win: BrowserWindow, hashRoute: string): void {
   const isPackaged = app.isPackaged;
+  const htmlPath = path.join(__dirname, "..", "dist", "index.html");
   if (!isPackaged) {
+    win.webContents.once("did-fail-load", () => {
+      if (!win.isDestroyed() && fs.existsSync(htmlPath)) {
+        void win.loadFile(htmlPath, { hash: hashRoute.replace(/^#/, "") });
+      }
+    });
     void win.loadURL(`${DEV_SERVER_URL}${hashRoute}`);
   } else {
-    const htmlPath = path.join(__dirname, "..", "dist", "index.html");
     void win.loadFile(htmlPath, { hash: hashRoute.replace(/^#/, "") });
   }
 }
