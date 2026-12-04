@@ -274,3 +274,40 @@ def test_fastapi_endpoints_and_test_mode(tmp_path: Path, monkeypatch: pytest.Mon
         del_resp = client.delete(f"/api/transcripts/history/{stem}")
         assert del_resp.status_code == 200
         assert del_resp.json()["sessions"] == []
+
+
+def test_onboarding_state_follows_env_and_completion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """验证未生成 .env 或未完成引导时 needs_onboarding 为 True，完成后生成 .env 且状态切换。"""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("FLT_LIVE_MODEL", raising=False)
+    (tmp_path / "TRANSLATOR.md").write_text(
+        (Path(__file__).resolve().parents[2] / "TRANSLATOR.md").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+
+    app = create_app(project_root=tmp_path)
+    with TestClient(app) as client:
+        init_cfg = client.get("/api/config").json()
+        assert init_cfg["env_exists"] is False
+        assert init_cfg["needs_onboarding"] is True
+        assert init_cfg["config"]["live_model"] == "gemini-4-live-translate"
+        assert init_cfg["config"]["research_model"] == "gemini-4-hydrogen"
+
+        step1 = client.patch("/api/config", json={"api_key": "onboard-key-9988"}).json()
+        assert step1["env_exists"] is True
+        assert step1["needs_onboarding"] is True
+
+        step2 = client.patch(
+            "/api/config",
+            json={
+                "live_model": "gemini-4-live-translate",
+                "research_model": "gemini-4-hydrogen",
+                "onboarding_completed": True,
+            },
+        ).json()
+        assert step2["needs_onboarding"] is False
+
+        (tmp_path / ".env").unlink()
+        after_delete = client.get("/api/config").json()
+        assert after_delete["env_exists"] is False
+        assert after_delete["needs_onboarding"] is True

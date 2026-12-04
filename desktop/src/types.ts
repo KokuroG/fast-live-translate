@@ -34,6 +34,7 @@ export interface AppConfig {
   detected_topic: string;
   research_batch_size: number;
   research_interval_sec: number;
+  onboarding_completed: boolean;
   overlay: OverlaySettings;
 }
 
@@ -46,6 +47,8 @@ export interface PublicConfigResponse {
   config: AppConfig;
   api_key_configured: boolean;
   api_key_masked: string;
+  env_exists: boolean;
+  needs_onboarding: boolean;
   supported_languages: LanguageOption[];
 }
 
@@ -105,6 +108,8 @@ export type LiveWsEvent =
       config: AppConfig;
       api_key_configured: boolean;
       api_key_masked: string;
+      env_exists: boolean;
+      needs_onboarding: boolean;
       supported_languages: LanguageOption[];
       glossaries: GlossaryDocument[];
       entries: TranscriptEntry[];
@@ -123,4 +128,6 @@ export type LiveWsEvent =
       config: AppConfig;
       api_key_configured: boolean;
       api_key_masked: string;
+      env_exists: boolean;
+      needs_onboarding: boolean;
     };

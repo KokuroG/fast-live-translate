@@ -60,8 +60,9 @@ class AppConfig(BaseModel):
 
     source_language: SourceLanguageCode = "auto"
     target_language: LanguageCode = "zh-CN"
-    live_model: str = "gemini-3.5-live-translate-preview"
+    live_model: str = "gemini-4-live-translate"
     research_model: str = "gemini-4-hydrogen"
+    onboarding_completed: bool = False
     echo_target_language: bool = True
     audio_playback_enabled: bool = False
     audio_mode: AudioMode = "process_loopback"
@@ -110,7 +111,7 @@ class ConfigManager:
     def _load_config(self) -> AppConfig:
         """从本地 JSON 状态文件读取配置；不存在或损坏时返回默认配置。"""
         defaults = {
-            "live_model": os.getenv("FLT_LIVE_MODEL", "gemini-3.5-live-translate-preview"),
+            "live_model": os.getenv("FLT_LIVE_MODEL", "gemini-4-live-translate"),
             "research_model": os.getenv("FLT_RESEARCH_MODEL", "gemini-4-hydrogen"),
         }
         if self.config_path.exists():
@@ -174,13 +175,17 @@ class ConfigManager:
         os.environ["GEMINI_API_KEY"] = cleaned
 
     def get_public_status(self) -> dict[str, Any]:
-        """生成可安全返回前端的配置视图，对 API 密钥进行脱敏处理。"""
+        """生成可安全返回前端的配置视图，对 API 密钥进行脱敏处理并附带引导状态。"""
         key = self.get_api_key()
         masked = f"****{key[-4:]}" if len(key) >= 4 else ""
+        env_exists = self.env_path.exists()
+        needs_onboarding = (not env_exists) or (not self._config.onboarding_completed)
         return {
             "config": self._config.model_dump(),
             "api_key_configured": bool(key),
             "api_key_masked": masked,
+            "env_exists": env_exists,
+            "needs_onboarding": needs_onboarding,
             "supported_languages": [
                 {"code": code, "name": name} for code, name in SUPPORTED_LANGUAGES.items()
             ],

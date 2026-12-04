@@ -7,6 +7,7 @@ import {
   Menu,
   nativeImage,
   screen,
+  shell,
   Tray,
 } from "electron";
 import { ChildProcess, spawn } from "node:child_process";
@@ -349,6 +350,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle("app:sync-running-state", (_evt, running: boolean) => {
     sessionRunning = Boolean(running);
     refreshTrayMenu();
+  });
+
+  ipcMain.handle("app:open-external-url", async (_evt, url: string) => {
+    if (typeof url === "string" && url.startsWith("https://")) {
+      await shell.openExternal(url);
+    }
   });
 
   ipcMain.handle("overlay:set-visible", (_evt, visible: boolean) => {

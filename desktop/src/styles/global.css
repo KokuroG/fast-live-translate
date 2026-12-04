@@ -943,3 +943,109 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
     padding: 0 6px;
   }
 }
+
+/* 初次启动引导界面样式 */
+.onboarding-shell {
+  min-height: 100dvh;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: clamp(16px, 3vw, 32px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.onboarding-panel {
+  width: 100%;
+  background-color: rgba(243, 246, 248, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  padding: clamp(18px, 3vw, 28px);
+  display: grid;
+  gap: 18px;
+}
+
+.onboarding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.onboarding-step-indicator {
+  font-size: var(--text-compact);
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.onboarding-body {
+  display: grid;
+  gap: 16px;
+}
+
+.onboarding-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.onboarding-guide-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-body);
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.onboarding-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.onboarding-url-link {
+  font-size: var(--text-compact);
+  color: var(--accent-primary);
+  word-break: break-all;
+}
+
+.onboarding-key-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.onboarding-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.onboarding-actions-split {
+  justify-content: space-between;
+}
+
+@media (max-width: 480px) {
+  .onboarding-key-row {
+    grid-template-columns: 1fr;
+  }
+  .onboarding-actions,
+  .onboarding-actions-split {
+    flex-direction: column-reverse;
+  }
+  .onboarding-actions .btn {
+    width: 100%;
+  }
+}

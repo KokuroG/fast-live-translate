@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createBackendApi, resolveBackendUrl } from "../api";
+import { OnboardingFlow } from "../components/OnboardingFlow";
 import { TopLayerDialog } from "../components/TopLayerDialog";
 import type {
   AppConfig,
@@ -34,6 +35,8 @@ export function ControlApp() {
   const api = useMemo(() => createBackendApi(backendUrl), [backendUrl]);
 
   const [config, setConfig] = useState<AppConfig | null>(null);
+  const [configLoaded, setConfigLoaded] = useState(false);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [languages, setLanguages] = useState<LanguageOption[]>(DEFAULT_LANGUAGES);
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
   const [apiKeyMasked, setApiKeyMasked] = useState("");
@@ -51,7 +54,7 @@ export function ControlApp() {
   const [newTermSource, setNewTermSource] = useState("");
   const [newTermTarget, setNewTermTarget] = useState("");
   const [apiKeyInput, setApiKeyInput] = useState("");
-  const [liveModelInput, setLiveModelInput] = useState("gemini-3.5-live-translate-preview");
+  const [liveModelInput, setLiveModelInput] = useState("gemini-4-live-translate");
   const [researchModelInput, setResearchModelInput] = useState("gemini-4-hydrogen");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -86,6 +89,8 @@ export function ControlApp() {
         ]);
         if (!active) return;
         setConfig(cfgRes.config);
+        setNeedsOnboarding(cfgRes.needs_onboarding);
+        setConfigLoaded(true);
         setLanguages(cfgRes.supported_languages);
         setApiKeyConfigured(cfgRes.api_key_configured);
         setApiKeyMasked(cfgRes.api_key_masked);
@@ -109,6 +114,8 @@ export function ControlApp() {
           if (event.type === "init.snapshot") {
             setRunning(event.running);
             setConfig(event.config);
+            setNeedsOnboarding(event.needs_onboarding);
+            setConfigLoaded(true);
             setLanguages(event.supported_languages);
             setApiKeyConfigured(event.api_key_configured);
             setApiKeyMasked(event.api_key_masked);
@@ -150,6 +157,8 @@ export function ControlApp() {
             setGlossaries(event.glossaries);
           } else if (event.type === "config.updated") {
             setConfig(event.config);
+            setNeedsOnboarding(event.needs_onboarding);
+            setConfigLoaded(true);
             setApiKeyConfigured(event.api_key_configured);
             setApiKeyMasked(event.api_key_masked);
           }
@@ -258,6 +267,7 @@ export function ControlApp() {
     try {
       const res = await api.patchConfig(patch);
       setConfig(res.config);
+      setNeedsOnboarding(res.needs_onboarding);
       setApiKeyConfigured(res.api_key_configured);
       setApiKeyMasked(res.api_key_masked);
       if (patch.overlay && typeof patch.overlay.visible === "boolean") {
@@ -336,6 +346,26 @@ export function ControlApp() {
     setApiKeyInput("");
     setActivePanel(null);
   };
+
+  if (configLoaded && needsOnboarding) {
+    return (
+      <OnboardingFlow
+        apiKeyConfigured={apiKeyConfigured}
+        apiKeyMasked={apiKeyMasked}
+        initialLiveModel={config?.live_model ?? "gemini-4-live-translate"}
+        initialResearchModel={config?.research_model ?? "gemini-4-hydrogen"}
+        onPatchConfig={(patch) => api.patchConfig(patch)}
+        onFinished={(res) => {
+          setConfig(res.config);
+          setApiKeyConfigured(res.api_key_configured);
+          setApiKeyMasked(res.api_key_masked);
+          setLiveModelInput(res.config.live_model);
+          setResearchModelInput(res.config.research_model);
+          setNeedsOnboarding(false);
+        }}
+      />
+    );
+  }
 
   return (
     <main className="workspace-shell">
