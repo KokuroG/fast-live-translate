@@ -5,6 +5,7 @@ import type {
   GlossaryDocument,
   PublicConfigResponse,
   TranscriptEntry,
+  TranscriptHistoryItem,
   WindowTarget,
 } from "./types";
 
@@ -108,6 +109,30 @@ export function createBackendApi(baseUrl: string) {
       ),
     openTranscriptsDir: () =>
       requestJson<{ path: string }>(baseUrl, "/api/transcripts/open-dir", { method: "POST" }),
+    clearCurrentTranscripts: () =>
+      requestJson<{ cleared: boolean }>(baseUrl, "/api/transcripts/clear", { method: "POST" }),
+    getTranscriptHistory: () =>
+      requestJson<{ sessions: TranscriptHistoryItem[] }>(baseUrl, "/api/transcripts/history"),
+    locateTranscriptHistory: (stem: string) =>
+      requestJson<{ path: string }>(
+        baseUrl,
+        `/api/transcripts/history/${encodeURIComponent(stem)}/locate`,
+        { method: "POST" },
+      ),
+    openTranscriptHistory: (stem: string) =>
+      requestJson<{ path: string }>(
+        baseUrl,
+        `/api/transcripts/history/${encodeURIComponent(stem)}/open`,
+        { method: "POST" },
+      ),
+    deleteTranscriptHistory: (stem: string) =>
+      requestJson<{ deleted: boolean; sessions: TranscriptHistoryItem[] }>(
+        baseUrl,
+        `/api/transcripts/history/${encodeURIComponent(stem)}`,
+        { method: "DELETE" },
+      ),
+    shutdownBackend: () =>
+      requestJson<{ ok: boolean }>(baseUrl, "/api/system/shutdown", { method: "POST" }),
     buildWsUrl: () => `${baseUrl.replace(/^http/, "ws")}/ws/live`,
   };
 }

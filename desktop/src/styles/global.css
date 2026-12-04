@@ -296,6 +296,70 @@ input[type="checkbox"][switch]:checked::before {
   background-color: rgba(228, 234, 238, 0.45);
 }
 
+.transcript-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-danger-outline {
+  color: var(--status-recording);
+  border-color: rgba(147, 74, 52, 0.35);
+}
+
+.btn-danger-outline:hover {
+  background-color: rgba(147, 74, 52, 0.1);
+  border-color: var(--status-recording);
+}
+
+.history-list {
+  display: grid;
+  gap: 10px;
+}
+
+.history-empty {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--text-body);
+}
+
+.history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface-elevated);
+}
+
+.history-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.history-name {
+  font-size: var(--text-body);
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.history-info {
+  font-size: var(--text-compact);
+  color: var(--text-secondary);
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .transcript-heading {
   margin: 0;
   font-family: var(--font-display);
@@ -556,18 +620,18 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
   container-type: inline-size;
   container-name: overlay;
   width: min(780px, calc(100vw - 20px));
-  height: 240px;
+  height: 220px;
   min-width: 360px;
   min-height: 150px;
   border-radius: var(--radius-overlay);
-  padding: 12px 16px;
+  padding: 8px 12px;
   color: var(--text-on-overlay);
   box-shadow: var(--shadow-overlay);
   border: 1px solid rgba(238, 243, 246, 0.18);
   backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   overflow: hidden;
 }
 
@@ -580,12 +644,13 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
   cursor: grab;
   user-select: none;
   border-bottom: 1px solid rgba(238, 243, 246, 0.14);
-  padding-bottom: 8px;
+  padding-bottom: 6px;
+  min-height: 36px;
 }
 
 .overlay-dragbar:active {
@@ -595,9 +660,9 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
 .overlay-drag-zone {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 48px;
-  min-height: 48px;
+  gap: 6px;
+  min-width: 28px;
+  min-height: 34px;
   padding-inline: 4px;
   flex: 1;
 }
@@ -617,14 +682,27 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
 .overlay-toolbar-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .overlay-select,
+.overlay-swap-btn,
 .overlay-action-btn,
-.overlay-pin-btn,
-.overlay-close-btn,
+.overlay-clear-btn,
+.overlay-close-btn {
+  min-height: 34px;
+  height: 34px;
+  border-radius: 7px;
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--easing-standard),
+    border-color var(--duration-fast) var(--easing-standard);
+}
+
 .overlay-jump-btn {
   min-width: 48px;
   min-height: 48px;
@@ -639,15 +717,28 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
 }
 
 .overlay-select {
-  padding: 0 10px;
+  padding: 0 6px;
   border: 1px solid rgba(238, 243, 246, 0.24);
   background-color: rgba(34, 44, 52, 0.88);
   color: var(--text-on-overlay);
-  max-width: 148px;
+  max-width: 118px;
+}
+
+.overlay-swap-btn {
+  min-width: 34px;
+  padding: 0 6px;
+  border: 1px solid rgba(238, 243, 246, 0.24);
+  background-color: rgba(238, 243, 246, 0.12);
+  color: var(--text-on-overlay);
+  line-height: 1;
+}
+
+.overlay-swap-btn:hover {
+  background-color: rgba(238, 243, 246, 0.22);
 }
 
 .overlay-action-btn {
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px solid transparent;
   color: var(--text-on-accent);
   white-space: nowrap;
@@ -671,24 +762,25 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
   background-color: var(--status-recording-hover);
 }
 
-.overlay-pin-btn {
-  padding: 0 12px;
+.overlay-clear-btn {
+  padding: 0 10px;
   border: 1px solid rgba(238, 243, 246, 0.24);
   background-color: rgba(238, 243, 246, 0.12);
   color: var(--text-on-overlay);
   white-space: nowrap;
 }
 
-.overlay-pin-btn:hover {
+.overlay-clear-btn:hover {
   background-color: rgba(238, 243, 246, 0.22);
 }
 
 .overlay-close-btn {
+  min-width: 34px;
   padding: 0;
   border: 1px solid rgba(238, 243, 246, 0.24);
   background-color: rgba(238, 243, 246, 0.08);
   color: var(--text-on-overlay);
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   line-height: 1;
 }
 
@@ -698,8 +790,9 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
 }
 
 .overlay-select:focus-visible,
+.overlay-swap-btn:focus-visible,
 .overlay-action-btn:focus-visible,
-.overlay-pin-btn:focus-visible,
+.overlay-clear-btn:focus-visible,
 .overlay-close-btn:focus-visible,
 .overlay-jump-btn:focus-visible,
 .overlay-lines:focus-visible {
@@ -834,16 +927,19 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
   color: rgba(238, 243, 246, 0.65);
 }
 
-@container overlay (max-width: 560px) {
+@container overlay (max-width: 660px) {
   .overlay-drag-title {
     display: none;
   }
+}
+
+@container overlay (max-width: 480px) {
   .overlay-select {
-    max-width: 96px;
-    padding: 0 6px;
+    max-width: 78px;
+    padding: 0 4px;
   }
   .overlay-action-btn,
-  .overlay-pin-btn {
-    padding: 0 8px;
+  .overlay-clear-btn {
+    padding: 0 6px;
   }
 }

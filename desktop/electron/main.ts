@@ -1,4 +1,14 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  screen,
+  Tray,
+} from "electron";
 import { ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -12,8 +22,11 @@ const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || "http://127.0.0.1:5173
 let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
+let tray: Tray | null = null;
 let overlayClickThrough = false;
 let overlayVisible = true;
+let sessionRunning = false;
+let isQuitting = false;
 
 /**
  * 探测本地 Python 后端服务是否已就绪。
@@ -83,6 +96,150 @@ function loadRoute(win: BrowserWindow, hashRoute: string): void {
 }
 
 /**
+ * 向本地 Python 后端发送简单 HTTP POST 请求并返回是否成功。
+ */
+function postBackendAction(apiPath: string, timeoutMs = 2500): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = http.request(
+      `${BACKEND_URL}${apiPath}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      },
+      (res) => {
+        res.resume();
+        resolve((res.statusCode ?? 500) < 400);
+      },
+    );
+    req.on("error", () => resolve(false));
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      resolve(false);
+    });
+    req.write("{}");
+    req.end();
+  });
+}
+
+/**
+ * 同步更新托盘右键菜单内容（根据当前听译运行状态切换操作文案）。
+ */
+function refreshTrayMenu(): void {
+  if (!tray) {
+    return;
+  }
+  const menu = Menu.buildFromTemplate([
+    {
+      label: "打开悬浮窗",
+      click: () => {
+        if (!overlayWindow || overlayWindow.isDestroyed()) {
+          createOverlayWindow();
+        }
+        applyOverlayVisible(true);
+        overlayWindow?.focus();
+      },
+    },
+    {
+      label: "打开主界面",
+      click: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) {
+          createMainWindow();
+        }
+        if (mainWindow?.isMinimized()) {
+          mainWindow.restore();
+        }
+        mainWindow?.show();
+        mainWindow?.focus();
+      },
+    },
+    {
+      label: sessionRunning ? "停止听译" : "开始听译",
+      click: () => {
+        void toggleSessionFromTray();
+      },
+    },
+    { type: "separator" },
+    {
+      label: "退出",
+      click: () => {
+        void gracefulShutdownAndQuit();
+      },
+    },
+  ]);
+  tray.setContextMenu(menu);
+}
+
+/**
+ * 通过托盘菜单切换后端听译会话启动或停止状态。
+ */
+async function toggleSessionFromTray(): Promise<void> {
+  const targetPath = sessionRunning ? "/api/session/stop" : "/api/session/start";
+  const ok = await postBackendAction(targetPath, 4000);
+  if (ok) {
+    sessionRunning = !sessionRunning;
+    refreshTrayMenu();
+  }
+}
+
+/**
+ * 创建系统托盘图标并绑定单击恢复与右键菜单。
+ */
+function createTray(): void {
+  if (tray) {
+    return;
+  }
+  const candidates = [
+    path.join(__dirname, "..", "electron", "assets", "tray-icon.png"),
+    path.join(process.resourcesPath || "", "electron", "assets", "tray-icon.png"),
+  ];
+  const iconPath = candidates.find((p) => p && fs.existsSync(p));
+  const icon = iconPath ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty();
+  tray = new Tray(icon);
+  tray.setToolTip("Fast-live-Translate");
+  tray.on("click", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createMainWindow();
+    }
+    if (mainWindow?.isMinimized()) {
+      mainWindow.restore();
+    }
+    mainWindow?.show();
+    mainWindow?.focus();
+  });
+  refreshTrayMenu();
+}
+
+/**
+ * 退出前同步保存字幕、关闭后端服务并释放所有窗口与托盘资源。
+ */
+async function gracefulShutdownAndQuit(): Promise<void> {
+  if (isQuitting) {
+    return;
+  }
+  isQuitting = true;
+
+  await postBackendAction("/api/system/shutdown", 3000);
+
+  if (backendProcess && !backendProcess.killed) {
+    backendProcess.kill();
+    backendProcess = null;
+  }
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.destroy();
+    overlayWindow = null;
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.destroy();
+    mainWindow = null;
+  }
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
+  app.quit();
+}
+
+/**
  * 创建主控制工作区窗口。
  */
 function createMainWindow(): void {
@@ -103,11 +260,15 @@ function createMainWindow(): void {
 
   loadRoute(mainWindow, "");
 
+  mainWindow.on("close", (evt) => {
+    if (!isQuitting) {
+      evt.preventDefault();
+      void gracefulShutdownAndQuit();
+    }
+  });
+
   mainWindow.on("closed", () => {
     mainWindow = null;
-    if (overlayWindow && !overlayWindow.isDestroyed()) {
-      overlayWindow.close();
-    }
   });
 }
 
@@ -118,7 +279,7 @@ function createOverlayWindow(): void {
   const display = screen.getPrimaryDisplay();
   const workArea = display.workArea;
   const width = 780;
-  const height = 240;
+  const height = 220;
   const x = Math.round(workArea.x + (workArea.width - width) / 2);
   const y = Math.round(workArea.y + workArea.height - height - 36);
 
@@ -185,6 +346,11 @@ function applyOverlayVisible(visible: boolean): void {
 function registerIpcHandlers(): void {
   ipcMain.handle("app:get-backend-url", () => BACKEND_URL);
 
+  ipcMain.handle("app:sync-running-state", (_evt, running: boolean) => {
+    sessionRunning = Boolean(running);
+    refreshTrayMenu();
+  });
+
   ipcMain.handle("overlay:set-visible", (_evt, visible: boolean) => {
     applyOverlayVisible(Boolean(visible));
     return overlayVisible;
@@ -250,6 +416,7 @@ function registerIpcHandlers(): void {
 app.whenReady().then(async () => {
   await ensureBackendRunning();
   registerIpcHandlers();
+  createTray();
   createMainWindow();
   createOverlayWindow();
 

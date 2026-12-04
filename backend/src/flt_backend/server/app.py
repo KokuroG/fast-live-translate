@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import subprocess
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -357,6 +358,65 @@ def create_app(project_root: Path | None = None) -> FastAPI:
         if sys.platform == "win32":
             os.startfile(str(target_dir))  # type: ignore[attr-defined]
         return {"path": str(target_dir)}
+
+    @app.post("/api/transcripts/clear")
+    async def clear_current_transcripts() -> dict[str, Any]:
+        """清空内存中当前实时译文并广播清空事件（保留磁盘已保存历史文件）。"""
+        runtime.transcript_store.clear_current_entries()
+        await runtime.broadcast({"type": "subtitle.cleared"})
+        return {"cleared": True}
+
+    @app.get("/api/transcripts/history")
+    async def get_transcript_history() -> dict[str, Any]:
+        """返回字幕目录中全部历史会话文件列表。"""
+        return {"sessions": runtime.transcript_store.list_transcript_files()}
+
+    @app.post("/api/transcripts/history/{stem}/locate")
+    async def locate_transcript_history(stem: str) -> dict[str, str]:
+        """在系统文件管理器中定位并选中指定历史字幕文件。"""
+        file_path = runtime.transcript_store.resolve_history_file(stem, prefer_txt=True)
+        if file_path is None:
+            raise HTTPException(status_code=404, detail="未找到对应的翻译历史文件")
+        if sys.platform == "win32":
+            subprocess.Popen(["explorer", "/select,", str(file_path)])
+        return {"path": str(file_path)}
+
+    @app.post("/api/transcripts/history/{stem}/open")
+    async def open_transcript_history(stem: str) -> dict[str, str]:
+        """使用系统默认关联程序打开指定历史字幕文件。"""
+        file_path = runtime.transcript_store.resolve_history_file(stem, prefer_txt=True)
+        if file_path is None:
+            raise HTTPException(status_code=404, detail="未找到对应的翻译历史文件")
+        if sys.platform == "win32":
+            os.startfile(str(file_path))  # type: ignore[attr-defined]
+        return {"path": str(file_path)}
+
+    @app.delete("/api/transcripts/history/{stem}")
+    async def delete_transcript_history(stem: str) -> dict[str, Any]:
+        """删除指定历史字幕文件集合（jsonl/txt/srt）并返回最新列表。"""
+        deleted = runtime.transcript_store.delete_history(stem)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="未找到对应的翻译历史文件")
+        return {
+            "deleted": True,
+            "sessions": runtime.transcript_store.list_transcript_files(),
+        }
+
+    @app.post("/api/system/shutdown")
+    async def shutdown_backend() -> dict[str, Any]:
+        """同步停止听译会话、刷新保存字幕文件并触发后端服务优雅退出。"""
+        await runtime.stop_session()
+        flushed = runtime.transcript_store.flush_current_session()
+
+        uvicorn_server = getattr(app.state, "uvicorn_server", None)
+        if uvicorn_server is not None:
+            async def _delayed_exit() -> None:
+                await asyncio.sleep(0.15)
+                uvicorn_server.should_exit = True
+
+            asyncio.create_task(_delayed_exit())
+
+        return {"ok": True, "flushed": flushed}
 
     @app.post("/api/test/emit-sample")
     async def emit_sample(req: SampleEmitRequest) -> dict[str, Any]:

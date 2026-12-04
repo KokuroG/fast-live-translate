@@ -20,6 +20,7 @@ export interface FltDesktopBridge {
     height?: number;
   }) => Promise<void>;
   openGlossaryFileDialog: () => Promise<{ filename: string; content: string } | null>;
+  syncRunningState: (running: boolean) => Promise<void>;
   onClickThroughChanged: (callback: (enabled: boolean) => void) => () => void;
   onOverlayVisibleChanged: (callback: (visible: boolean) => void) => () => void;
 }
@@ -31,6 +32,7 @@ const bridge: FltDesktopBridge = {
   getOverlayBounds: () => ipcRenderer.invoke("overlay:get-bounds"),
   setOverlayBounds: (bounds) => ipcRenderer.invoke("overlay:set-bounds", bounds),
   openGlossaryFileDialog: () => ipcRenderer.invoke("dialog:open-glossary-file"),
+  syncRunningState: (running) => ipcRenderer.invoke("app:sync-running-state", running),
   onClickThroughChanged: (callback) => {
     const handler = (_evt: Electron.IpcRendererEvent, enabled: boolean) => callback(enabled);
     ipcRenderer.on("overlay:click-through-changed", handler);

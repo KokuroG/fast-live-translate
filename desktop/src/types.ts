@@ -70,6 +70,16 @@ export interface TranscriptEntry {
   corrected_text: string | null;
 }
 
+export interface TranscriptHistoryItem {
+  stem: string;
+  name: string;
+  path: string;
+  jsonl_path?: string;
+  formats: string[];
+  size_bytes: number;
+  modified_at: string;
+}
+
 export interface GlossaryTerm {
   source_term: string;
   target_term: string;
@@ -105,6 +115,7 @@ export type LiveWsEvent =
   | { type: "subtitle.delta"; source_text: string; translated_text: string }
   | { type: "subtitle.final"; entry: TranscriptEntry }
   | { type: "subtitle.corrected"; entry_id: string; corrected_text: string }
+  | { type: "subtitle.cleared" }
   | { type: "topic.updated"; topic: string }
   | { type: "glossary.updated"; glossaries: GlossaryDocument[]; filename?: string }
   | {

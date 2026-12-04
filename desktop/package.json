@@ -43,7 +43,8 @@
     },
     "files": [
       "dist/**/*",
-      "dist-electron/**/*"
+      "dist-electron/**/*",
+      "electron/assets/**/*"
     ],
     "win": {
       "target": "dir"

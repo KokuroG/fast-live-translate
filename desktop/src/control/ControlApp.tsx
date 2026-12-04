@@ -9,10 +9,11 @@ import type {
   LiveWsEvent,
   SourceLanguageCode,
   TranscriptEntry,
+  TranscriptHistoryItem,
   WindowTarget,
 } from "../types";
 
-type ActivePanel = "overlay" | "glossary" | "engine" | null;
+type ActivePanel = "overlay" | "glossary" | "history" | "engine" | null;
 
 const DEFAULT_LANGUAGES: LanguageOption[] = [
   { code: "zh-CN", name: "中文（普通话）" },
@@ -37,6 +38,7 @@ export function ControlApp() {
   const [audioLevel, setAudioLevel] = useState(0);
   const [windows, setWindows] = useState<WindowTarget[]>([]);
   const [glossaries, setGlossaries] = useState<GlossaryDocument[]>([]);
+  const [historyList, setHistoryList] = useState<TranscriptHistoryItem[]>([]);
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
   const [draftTranslated, setDraftTranslated] = useState("");
   const [draftSource, setDraftSource] = useState("");
@@ -135,6 +137,10 @@ export function ControlApp() {
                   : item,
               ),
             );
+          } else if (event.type === "subtitle.cleared") {
+            setEntries([]);
+            setDraftSource("");
+            setDraftTranslated("");
           } else if (event.type === "topic.updated") {
             setConfig((prev) => (prev ? { ...prev, detected_topic: event.topic } : prev));
           } else if (event.type === "glossary.updated") {
@@ -166,6 +172,79 @@ export function ControlApp() {
       ws?.close();
     };
   }, [api]);
+
+  useEffect(() => {
+    void window.fltDesktop?.syncRunningState(running);
+  }, [running]);
+
+  /**
+   * 清空当前实时译文与草稿（保留已落盘历史文件）。
+   */
+  const handleClearCurrentTranscripts = async () => {
+    setErrorMessage("");
+    setEntries([]);
+    setDraftSource("");
+    setDraftTranslated("");
+    try {
+      await api.clearCurrentTranscripts();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "清空实时译文失败");
+    }
+  };
+
+  /**
+   * 刷新翻译历史文件列表。
+   */
+  const loadHistory = useCallback(async () => {
+    try {
+      const res = await api.getTranscriptHistory();
+      setHistoryList(res.sessions);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "加载翻译历史失败");
+    }
+  }, [api]);
+
+  /**
+   * 打开翻译历史管理弹窗并刷新文件列表。
+   */
+  const handleOpenHistoryPanel = () => {
+    setActivePanel("history");
+    void loadHistory();
+  };
+
+  /**
+   * 在系统文件管理器中定位并选中指定历史字幕文件。
+   */
+  const handleLocateHistory = async (stem: string) => {
+    try {
+      await api.locateTranscriptHistory(stem);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "定位历史文件失败");
+    }
+  };
+
+  /**
+   * 使用系统默认应用打开指定历史字幕文件。
+   */
+  const handleOpenHistoryFile = async (stem: string) => {
+    try {
+      await api.openTranscriptHistory(stem);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "打开历史文件失败");
+    }
+  };
+
+  /**
+   * 删除指定历史字幕文件集合并刷新列表。
+   */
+  const handleDeleteHistory = async (stem: string) => {
+    try {
+      const res = await api.deleteTranscriptHistory(stem);
+      setHistoryList(res.sessions);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "删除历史文件失败");
+    }
+  };
 
   const updateConfigPatch = async (
     patch: Partial<Omit<AppConfig, "overlay">> & {
@@ -289,6 +368,13 @@ export function ControlApp() {
             onClick={() => setActivePanel("glossary")}
           >
             术语库
+          </button>
+          <button
+            type="button"
+            className="btn btn-compact"
+            onClick={handleOpenHistoryPanel}
+          >
+            翻译历史
           </button>
           <button
             type="button"
@@ -462,13 +548,22 @@ export function ControlApp() {
           {config?.detected_topic && (
             <span className="topic-value">{config.detected_topic}</span>
           )}
-          <button
-            type="button"
-            className="btn btn-compact"
-            onClick={() => void api.openTranscriptsDir()}
-          >
-            打开记录目录
-          </button>
+          <div className="transcript-header-actions">
+            <button
+              type="button"
+              className="btn btn-compact"
+              onClick={() => void handleClearCurrentTranscripts()}
+            >
+              清空译文
+            </button>
+            <button
+              type="button"
+              className="btn btn-compact"
+              onClick={() => void api.openTranscriptsDir()}
+            >
+              打开记录目录
+            </button>
+          </div>
         </div>
 
         <div className="transcript-list">
@@ -749,6 +844,67 @@ export function ControlApp() {
           >
             保存配置
           </button>
+        </div>
+      </TopLayerDialog>
+
+      <TopLayerDialog
+        open={activePanel === "history"}
+        title="翻译历史"
+        onClose={() => setActivePanel(null)}
+      >
+        <div className="glossary-toolbar">
+          <button type="button" className="btn btn-compact" onClick={() => void loadHistory()}>
+            刷新
+          </button>
+          <button
+            type="button"
+            className="btn btn-compact"
+            onClick={() => void api.openTranscriptsDir()}
+          >
+            打开记录目录
+          </button>
+        </div>
+
+        <div className="history-list">
+          {historyList.length === 0 ? (
+            <div className="history-empty">暂无已保存的翻译历史文件</div>
+          ) : (
+            historyList.map((item) => (
+              <div key={item.stem} className="history-row">
+                <div className="history-meta">
+                  <strong className="history-name">{item.name}</strong>
+                  <span className="history-info tabular-nums">
+                    {item.formats.join(" / ").toUpperCase()} ·{" "}
+                    {Math.max(1, Math.round(item.size_bytes / 1024))} KB ·{" "}
+                    {item.modified_at.replace("T", " ").slice(0, 19)}
+                  </span>
+                </div>
+                <div className="history-actions">
+                  <button
+                    type="button"
+                    className="btn btn-compact"
+                    onClick={() => void handleLocateHistory(item.stem)}
+                  >
+                    定位
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-compact"
+                    onClick={() => void handleOpenHistoryFile(item.stem)}
+                  >
+                    打开
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-compact btn-danger-outline"
+                    onClick={() => void handleDeleteHistory(item.stem)}
+                  >
+                    删除
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </TopLayerDialog>
     </main>

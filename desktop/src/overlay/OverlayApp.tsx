@@ -5,6 +5,7 @@ import type {
   LanguageCode,
   LanguageOption,
   LiveWsEvent,
+  SourceLanguageCode,
   TranscriptEntry,
 } from "../types";
 import {
@@ -139,6 +140,10 @@ export function OverlayApp() {
                   : item,
               ),
             );
+          } else if (event.type === "subtitle.cleared") {
+            setEntries([]);
+            setDraftSource("");
+            setDraftTranslated("");
           }
         } catch {
           // 忽略异常消息
@@ -328,16 +333,6 @@ export function OverlayApp() {
   };
 
   /**
-   * 切换鼠标点击穿透状态并同步写入后端配置。
-   */
-  const toggleClickThrough = async () => {
-    const next = !clickThrough;
-    setClickThrough(next);
-    await window.fltDesktop?.setOverlayClickThrough(next);
-    await api.patchConfig({ overlay: { click_through: next } });
-  };
-
-  /**
    * 隐藏悬浮字幕窗口并同步更新后端配置中的可见状态。
    */
   const handleCloseOverlay = async () => {
@@ -345,6 +340,19 @@ export function OverlayApp() {
     await api.patchConfig({ overlay: { visible: false } }).catch(() => {
       // 忽略网络异常，确保本地悬浮窗可即时隐藏
     });
+  };
+
+  /**
+   * 在悬浮窗顶部控制栏中直接切换源语言。
+   */
+  const handleSourceLanguageChange = async (lang: SourceLanguageCode) => {
+    setErrorMessage("");
+    try {
+      const res = await api.patchConfig({ source_language: lang });
+      setConfig(res.config);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "源语言切换失败");
+    }
   };
 
   /**
@@ -356,7 +364,48 @@ export function OverlayApp() {
       const res = await api.patchConfig({ target_language: lang });
       setConfig(res.config);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "语种切换失败");
+      setErrorMessage(err instanceof Error ? err.message : "目标语言切换失败");
+    }
+  };
+
+  /**
+   * 互换源语言与目标语言（若源语言为自动识别，则将原目标语言设为源语言并切换目标语言）。
+   */
+  const handleSwapLanguages = async () => {
+    setErrorMessage("");
+    const currentSource = config?.source_language ?? "auto";
+    const currentTarget = config?.target_language ?? "zh-CN";
+    const nextSource: SourceLanguageCode = currentTarget;
+    const nextTarget: LanguageCode =
+      currentSource !== "auto"
+        ? currentSource
+        : currentTarget === "zh-CN"
+          ? "en"
+          : "zh-CN";
+
+    try {
+      const res = await api.patchConfig({
+        source_language: nextSource,
+        target_language: nextTarget,
+      });
+      setConfig(res.config);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "语种互换失败");
+    }
+  };
+
+  /**
+   * 清空悬浮窗与主界面当前显示的实时译文记录（保留磁盘已保存文件）。
+   */
+  const handleClearSubtitles = async () => {
+    setErrorMessage("");
+    setEntries([]);
+    setDraftSource("");
+    setDraftTranslated("");
+    try {
+      await api.clearCurrentTranscripts();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "清空译文失败");
     }
   };
 
@@ -426,6 +475,32 @@ export function OverlayApp() {
 
             <div className="overlay-toolbar-actions">
               <select
+                aria-label="源语言"
+                className="overlay-select"
+                value={config?.source_language ?? "auto"}
+                onChange={(e) =>
+                  void handleSourceLanguageChange(e.target.value as SourceLanguageCode)
+                }
+              >
+                <option value="auto">自动识别</option>
+                {languages.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.name}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className="overlay-swap-btn"
+                aria-label="互换源语言和目标语言"
+                title="互换源语言与目标语言"
+                onClick={() => void handleSwapLanguages()}
+              >
+                ⇄
+              </button>
+
+              <select
                 aria-label="目标语言"
                 className="overlay-select"
                 value={config?.target_language ?? "zh-CN"}
@@ -448,10 +523,10 @@ export function OverlayApp() {
 
               <button
                 type="button"
-                className="overlay-pin-btn"
-                onClick={() => void toggleClickThrough()}
+                className="overlay-clear-btn"
+                onClick={() => void handleClearSubtitles()}
               >
-                锁定穿透
+                清空
               </button>
 
               <button
