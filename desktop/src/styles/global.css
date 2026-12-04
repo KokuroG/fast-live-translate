@@ -624,6 +624,7 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
 .overlay-select,
 .overlay-action-btn,
 .overlay-pin-btn,
+.overlay-close-btn,
 .overlay-jump-btn {
   min-width: 48px;
   min-height: 48px;
@@ -682,9 +683,24 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
   background-color: rgba(238, 243, 246, 0.22);
 }
 
+.overlay-close-btn {
+  padding: 0;
+  border: 1px solid rgba(238, 243, 246, 0.24);
+  background-color: rgba(238, 243, 246, 0.08);
+  color: var(--text-on-overlay);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.overlay-close-btn:hover {
+  background-color: rgba(147, 74, 52, 0.85);
+  border-color: rgba(238, 243, 246, 0.35);
+}
+
 .overlay-select:focus-visible,
 .overlay-action-btn:focus-visible,
 .overlay-pin-btn:focus-visible,
+.overlay-close-btn:focus-visible,
 .overlay-jump-btn:focus-visible,
 .overlay-lines:focus-visible {
   outline: 3px solid #7ec4c6;
@@ -823,6 +839,11 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
     display: none;
   }
   .overlay-select {
-    max-width: 112px;
+    max-width: 96px;
+    padding: 0 6px;
+  }
+  .overlay-action-btn,
+  .overlay-pin-btn {
+    padding: 0 8px;
   }
 }

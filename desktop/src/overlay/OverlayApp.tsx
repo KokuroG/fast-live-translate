@@ -338,6 +338,16 @@ export function OverlayApp() {
   };
 
   /**
+   * 隐藏悬浮字幕窗口并同步更新后端配置中的可见状态。
+   */
+  const handleCloseOverlay = async () => {
+    await window.fltDesktop?.setOverlayVisible(false);
+    await api.patchConfig({ overlay: { visible: false } }).catch(() => {
+      // 忽略网络异常，确保本地悬浮窗可即时隐藏
+    });
+  };
+
+  /**
    * 在悬浮窗顶部控制栏中直接切换目标翻译语言。
    */
   const handleLanguageChange = async (lang: LanguageCode) => {
@@ -442,6 +452,15 @@ export function OverlayApp() {
                 onClick={() => void toggleClickThrough()}
               >
                 锁定穿透
+              </button>
+
+              <button
+                type="button"
+                className="overlay-close-btn"
+                aria-label="关闭悬浮窗"
+                onClick={() => void handleCloseOverlay()}
+              >
+                ×
               </button>
             </div>
           </div>
