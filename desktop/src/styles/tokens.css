@@ -1,0 +1,38 @@
+:root {
+  --bg-canvas: #eef2f4;
+  --bg-layer: #e4eaee;
+  --bg-surface: #f3f6f8;
+  --bg-surface-elevated: #f6f8fa;
+  --bg-overlay: rgba(26, 34, 40, 0.78);
+  --border-subtle: #cbd5dc;
+  --border-strong: #9aaab6;
+  --text-primary: #1e272e;
+  --text-secondary: #485662;
+  --text-on-accent: #f3f6f8;
+  --text-on-overlay: #eef3f6;
+  --accent-primary: #266163;
+  --accent-primary-hover: #1e4e50;
+  --accent-soft: #d9e6e7;
+  --status-recording: #934a34;
+  --status-recording-hover: #793b28;
+  --status-success: #2e644c;
+  --focus-ring: #266163;
+
+  --font-display: "Noto Serif SC", serif;
+  --font-body: "Noto Sans SC", sans-serif;
+
+  --text-title: clamp(1.25rem, 1.1rem + 0.5vw, 1.45rem);
+  --text-body: 0.9375rem;
+  --text-compact: 0.875rem;
+
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --radius-overlay: 14px;
+
+  --shadow-panel: 0 14px 36px rgba(30, 39, 46, 0.14);
+  --shadow-overlay: 0 10px 28px rgba(18, 25, 31, 0.28);
+
+  --duration-fast: 160ms;
+  --duration-panel: 220ms;
+  --easing-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
