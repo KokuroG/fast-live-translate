@@ -58,6 +58,12 @@ class DeleteTermRequest(BaseModel):
     source_term: str
 
 
+class OpenDirRequest(BaseModel):
+    """打开系统数据或配置目录的请求体。"""
+
+    target: str
+
+
 class SampleEmitRequest(BaseModel):
     """测试模式下触发模拟字幕与自动术语流程的请求体。"""
 
@@ -417,6 +423,36 @@ def create_app(project_root: Path | None = None) -> FastAPI:
             asyncio.create_task(_delayed_exit())
 
         return {"ok": True, "flushed": flushed}
+
+    @app.get("/api/system/paths")
+    async def get_system_paths() -> dict[str, str]:
+        """返回应用根目录、配置文件及字幕与术语库目录的绝对路径。"""
+        cm = runtime.config_manager
+        return {
+            "root": str(cm.project_root),
+            "env_path": str(cm.env_path),
+            "translator_path": str(cm.project_root / "TRANSLATOR.md"),
+            "transcripts_dir": str(cm.transcripts_dir),
+            "glossaries_dir": str(cm.glossaries_dir),
+            "state_dir": str(cm.state_dir),
+        }
+
+    @app.post("/api/system/open-dir")
+    async def open_system_dir(req: OpenDirRequest) -> dict[str, Any]:
+        """在系统文件管理器中打开指定的配置、字幕历史或术语库目录。"""
+        cm = runtime.config_manager
+        target_map = {
+            "root": cm.project_root,
+            "transcripts": cm.transcripts_dir,
+            "glossaries": cm.glossaries_dir,
+        }
+        target_dir = target_map.get(req.target)
+        if target_dir is None:
+            raise HTTPException(status_code=400, detail="不支持的目标目录类型")
+        target_dir.mkdir(parents=True, exist_ok=True)
+        if sys.platform == "win32" and os.getenv("FLT_TEST_MODE") != "1":
+            os.startfile(str(target_dir))  # noqa: S606
+        return {"ok": True, "path": str(target_dir)}
 
     @app.post("/api/test/emit-sample")
     async def emit_sample(req: SampleEmitRequest) -> dict[str, Any]:

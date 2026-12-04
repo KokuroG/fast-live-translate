@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Fast-live-Translate Python 后端 PyInstaller 打包配置文件。"""
+"""Fast-live-Translate Python 后端 PyInstaller 单文件打包配置文件。"""
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
@@ -37,7 +37,8 @@ for pkg in ("pyaudiowpatch", "certifi"):
     binaries += pkg_binaries
     hiddenimports += pkg_hidden
 
-for pkg in ("google.genai", "uvicorn", "websockets", "flt_backend"):
+hiddenimports += collect_submodules("google.genai", filter=lambda name: ".tests" not in name)
+for pkg in ("uvicorn", "websockets", "flt_backend"):
     hiddenimports += collect_submodules(pkg)
 
 a = Analysis(
@@ -49,32 +50,35 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=[
+        "numpy",
+        "pytest",
+        "pygments",
+        "watchfiles",
+        "unittest",
+        "tkinter",
+        "setuptools",
+        "pip",
+        "wheel",
+    ],
     noarchive=False,
-    optimize=0,
+    optimize=1,
 )
 pyz = PYZ(a.pure)
 
 exe = EXE(
     pyz,
     a.scripts,
+    a.binaries,
+    a.datas,
     [],
-    exclude_binaries=True,
     name="flt-backend",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
+    upx_exclude=[],
+    runtime_tmpdir=None,
     console=False,
     disable_windowed_traceback=False,
-)
-
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    upx_exclude=[],
-    name="flt-backend",
 )

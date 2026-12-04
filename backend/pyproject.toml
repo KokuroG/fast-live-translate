@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flt-backend"
-version = "0.1.0"
+version = "0.1.1"
 description = "Fast-live-Translate Python 3.13 real-time audio capture, Gemini Live translation, and term research backend."
 requires-python = ">=3.13"
 dependencies = [
@@ -14,7 +14,6 @@ dependencies = [
     "websockets>=14.0",
     "pydantic>=2.10.0",
     "python-dotenv>=1.0.1",
-    "numpy>=2.1.0",
     "pywin32>=308; platform_system=='Windows'",
     "psutil>=6.1.0",
     "comtypes>=1.4.0; platform_system=='Windows'",
@@ -26,6 +25,7 @@ build = [
     "pyinstaller>=6.11.0",
 ]
 dev = [
+    "numpy>=2.1.0",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
     "httpx>=0.28.0",

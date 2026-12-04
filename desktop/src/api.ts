@@ -109,6 +109,11 @@ export function createBackendApi(baseUrl: string) {
       ),
     openTranscriptsDir: () =>
       requestJson<{ path: string }>(baseUrl, "/api/transcripts/open-dir", { method: "POST" }),
+    openSystemDir: (target: "root" | "transcripts" | "glossaries") =>
+      requestJson<{ ok: boolean; path: string }>(baseUrl, "/api/system/open-dir", {
+        method: "POST",
+        body: JSON.stringify({ target }),
+      }),
     clearCurrentTranscripts: () =>
       requestJson<{ cleared: boolean }>(baseUrl, "/api/transcripts/clear", { method: "POST" }),
     getTranscriptHistory: () =>

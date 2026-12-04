@@ -319,3 +319,24 @@ def test_resolve_project_root_prefers_env_override(tmp_path: Path, monkeypatch: 
     custom_root.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("FLT_PROJECT_ROOT", str(custom_root))
     assert resolve_project_root() == custom_root.resolve()
+
+
+def test_system_paths_and_open_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """验证系统目录路径查询接口与白名单目录打开接口行为。"""
+    monkeypatch.setenv("FLT_TEST_MODE", "1")
+    app = create_app(project_root=tmp_path)
+    with TestClient(app) as client:
+        paths_resp = client.get("/api/system/paths")
+        assert paths_resp.status_code == 200
+        paths = paths_resp.json()
+        assert Path(paths["root"]) == tmp_path
+        assert Path(paths["transcripts_dir"]) == tmp_path / "data" / "transcripts"
+        assert Path(paths["glossaries_dir"]) == tmp_path / "data" / "glossaries"
+
+        for target in ("root", "transcripts", "glossaries"):
+            open_resp = client.post("/api/system/open-dir", json={"target": target})
+            assert open_resp.status_code == 200
+            assert open_resp.json()["ok"] is True
+
+        invalid_resp = client.post("/api/system/open-dir", json={"target": "etc"})
+        assert invalid_resp.status_code == 400
