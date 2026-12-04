@@ -7,6 +7,12 @@ export interface FltDesktopBridge {
   getBackendUrl: () => Promise<string>;
   setOverlayVisible: (visible: boolean) => Promise<boolean>;
   setOverlayClickThrough: (enabled: boolean) => Promise<boolean>;
+  getOverlayBounds: () => Promise<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>;
   setOverlayBounds: (bounds: {
     x?: number;
     y?: number;
@@ -22,6 +28,7 @@ const bridge: FltDesktopBridge = {
   getBackendUrl: () => ipcRenderer.invoke("app:get-backend-url"),
   setOverlayVisible: (visible) => ipcRenderer.invoke("overlay:set-visible", visible),
   setOverlayClickThrough: (enabled) => ipcRenderer.invoke("overlay:set-click-through", enabled),
+  getOverlayBounds: () => ipcRenderer.invoke("overlay:get-bounds"),
   setOverlayBounds: (bounds) => ipcRenderer.invoke("overlay:set-bounds", bounds),
   openGlossaryFileDialog: () => ipcRenderer.invoke("dialog:open-glossary-file"),
   onClickThroughChanged: (callback) => {

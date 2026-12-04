@@ -117,8 +117,8 @@ function createMainWindow(): void {
 function createOverlayWindow(): void {
   const display = screen.getPrimaryDisplay();
   const workArea = display.workArea;
-  const width = 760;
-  const height = 176;
+  const width = 780;
+  const height = 240;
   const x = Math.round(workArea.x + (workArea.width - width) / 2);
   const y = Math.round(workArea.y + workArea.height - height - 36);
 
@@ -127,8 +127,8 @@ function createOverlayWindow(): void {
     height,
     x,
     y,
-    minWidth: 320,
-    minHeight: 96,
+    minWidth: 360,
+    minHeight: 150,
     transparent: true,
     frame: false,
     alwaysOnTop: true,
@@ -195,6 +195,13 @@ function registerIpcHandlers(): void {
     return overlayClickThrough;
   });
 
+  ipcMain.handle("overlay:get-bounds", () => {
+    if (!overlayWindow || overlayWindow.isDestroyed()) {
+      return null;
+    }
+    return overlayWindow.getBounds();
+  });
+
   ipcMain.handle(
     "overlay:set-bounds",
     (_evt, bounds: { x?: number; y?: number; width?: number; height?: number }) => {
@@ -202,11 +209,17 @@ function registerIpcHandlers(): void {
         return;
       }
       const current = overlayWindow.getBounds();
+      const nextWidth =
+        typeof bounds.width === "number" ? Math.max(360, Math.round(bounds.width)) : current.width;
+      const nextHeight =
+        typeof bounds.height === "number"
+          ? Math.max(150, Math.round(bounds.height))
+          : current.height;
       overlayWindow.setBounds({
         x: typeof bounds.x === "number" ? Math.round(bounds.x) : current.x,
         y: typeof bounds.y === "number" ? Math.round(bounds.y) : current.y,
-        width: typeof bounds.width === "number" ? Math.round(bounds.width) : current.width,
-        height: typeof bounds.height === "number" ? Math.round(bounds.height) : current.height,
+        width: nextWidth,
+        height: nextHeight,
       });
     },
   );

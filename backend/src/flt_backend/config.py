@@ -48,8 +48,8 @@ class OverlaySettings(BaseModel):
     show_bilingual: bool = True
     x: int | None = None
     y: int | None = None
-    width: int = Field(default=760, ge=320, le=1920)
-    height: int = Field(default=176, ge=96, le=600)
+    width: int = Field(default=780, ge=360, le=1920)
+    height: int = Field(default=240, ge=140, le=900)
 
 
 class AppConfig(BaseModel):

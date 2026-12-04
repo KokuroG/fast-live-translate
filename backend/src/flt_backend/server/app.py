@@ -345,7 +345,7 @@ def create_app(project_root: Path | None = None) -> FastAPI:
         """获取当前会话最近字幕与历史会话文件列表。"""
         return {
             "current_stem": runtime.transcript_store.current_session_stem,
-            "entries": [e.to_dict() for e in runtime.transcript_store.get_recent_entries(limit=100)],
+            "entries": [e.to_dict() for e in runtime.transcript_store.get_recent_entries(limit=300)],
             "sessions": runtime.transcript_store.list_transcript_files(),
         }
 
@@ -420,7 +420,7 @@ def create_app(project_root: Path | None = None) -> FastAPI:
                     **runtime.config_manager.get_public_status(),
                     "glossaries": runtime.glossary_store.list_glossaries(),
                     "entries": [
-                        e.to_dict() for e in runtime.transcript_store.get_recent_entries(limit=50)
+                        e.to_dict() for e in runtime.transcript_store.get_recent_entries(limit=200)
                     ],
                 }
             )
