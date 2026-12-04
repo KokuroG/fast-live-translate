@@ -50,7 +50,6 @@ export function ControlApp() {
   const [researchModelInput, setResearchModelInput] = useState("gemini-4-hydrogen");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const listEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     document.body.className = "workspace-body";
@@ -167,10 +166,6 @@ export function ControlApp() {
       ws?.close();
     };
   }, [api]);
-
-  useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [entries, draftTranslated]);
 
   const updateConfigPatch = async (
     patch: Partial<Omit<AppConfig, "overlay">> & {
@@ -500,7 +495,6 @@ export function ControlApp() {
               )}
             </div>
           )}
-          <div ref={listEndRef} />
         </div>
       </section>
 
