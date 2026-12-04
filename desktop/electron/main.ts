@@ -40,17 +40,38 @@ async function ensureBackendRunning(): Promise<void> {
     return;
   }
 
-  const projectRoot = path.resolve(__dirname, "..", "..");
-  const venvPython = path.join(projectRoot, "backend", ".venv", "Scripts", "python.exe");
-  const pythonCmd = fs.existsSync(venvPython) ? venvPython : "python";
+  const isPackaged = app.isPackaged;
+  const resourcesRoot = isPackaged
+    ? process.resourcesPath
+    : path.resolve(__dirname, "..", "..");
+  const runtimeRoot = isPackaged
+    ? path.dirname(process.execPath)
+    : path.resolve(__dirname, "..", "..");
+
+  const pythonCandidates = [
+    path.join(resourcesRoot, "backend", ".venv", "Scripts", "python.exe"),
+    path.join(runtimeRoot, "backend", ".venv", "Scripts", "python.exe"),
+    "python",
+  ];
+  const pythonCmd = pythonCandidates.find((p) => p === "python" || fs.existsSync(p)) || "python";
+
+  const backendSrc = path.join(resourcesRoot, "backend", "src");
+  const existingPyPath = process.env.PYTHONPATH || "";
+  const pythonPath = fs.existsSync(backendSrc)
+    ? existingPyPath
+      ? `${backendSrc}${path.delimiter}${existingPyPath}`
+      : backendSrc
+    : existingPyPath;
 
   backendProcess = spawn(pythonCmd, ["-m", "flt_backend.main"], {
-    cwd: projectRoot,
+    cwd: runtimeRoot,
     env: {
       ...process.env,
-      FLT_PROJECT_ROOT: projectRoot,
+      FLT_PROJECT_ROOT: runtimeRoot,
+      FLT_RESOURCES_ROOT: resourcesRoot,
       FLT_BACKEND_HOST: BACKEND_HOST,
       FLT_BACKEND_PORT: String(BACKEND_PORT),
+      PYTHONPATH: pythonPath,
     },
     stdio: "ignore",
     windowsHide: true,

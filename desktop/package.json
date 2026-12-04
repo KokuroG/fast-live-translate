@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "test": "vitest run --pool=threads",
     "build": "vite build && tsc -p tsconfig.electron.json",
-    "package": "pnpm run build && electron-builder"
+    "package": "pnpm run build && electron-builder --win dir"
   },
   "dependencies": {
     "@fontsource/noto-sans-sc": "^5.2.0",
@@ -45,8 +45,39 @@
       "dist/**/*",
       "dist-electron/**/*"
     ],
+    "extraResources": [
+      {
+        "from": "../TRANSLATOR.md",
+        "to": "TRANSLATOR.md"
+      },
+      {
+        "from": "../.env.example",
+        "to": ".env.example"
+      },
+      {
+        "from": "../README.md",
+        "to": "README.md"
+      },
+      {
+        "from": "../backend/pyproject.toml",
+        "to": "backend/pyproject.toml"
+      },
+      {
+        "from": "../backend/src",
+        "to": "backend/src",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!*.egg-info/**"
+        ]
+      }
+    ],
     "win": {
-      "target": "dir"
+      "target": [
+        "dir"
+      ],
+      "signAndEditExecutable": false
     }
   }
 }
