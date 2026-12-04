@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import subprocess
 import sys
 import threading
+from array import array
 from pathlib import Path
 from typing import Callable
-
-import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -38,23 +38,48 @@ def resample_pcm16_to_16k_mono(
     """
     if not raw_bytes:
         return b""
-    samples = np.frombuffer(raw_bytes, dtype=np.int16)
-    if src_channels > 1:
-        usable = (len(samples) // src_channels) * src_channels
-        if usable == 0:
+    usable_bytes = (len(raw_bytes) // 2) * 2
+    if usable_bytes == 0:
+        return b""
+
+    raw_samples = array("h")
+    raw_samples.frombytes(raw_bytes[:usable_bytes])
+    if sys.byteorder != "little":
+        raw_samples.byteswap()
+
+    channels = max(1, int(src_channels))
+    if channels > 1:
+        frame_count = len(raw_samples) // channels
+        if frame_count == 0:
             return b""
-        samples = samples[:usable].reshape(-1, src_channels).mean(axis=1)
+        mono: list[float] = [
+            sum(raw_samples[i * channels : (i + 1) * channels]) / channels
+            for i in range(frame_count)
+        ]
     else:
-        samples = samples.astype(np.float32)
+        mono = [float(s) for s in raw_samples]
 
-    if src_rate != TARGET_SAMPLE_RATE and len(samples) > 1:
-        target_len = max(1, int(round(len(samples) * TARGET_SAMPLE_RATE / src_rate)))
-        src_indices = np.linspace(0, len(samples) - 1, num=len(samples), dtype=np.float64)
-        dst_indices = np.linspace(0, len(samples) - 1, num=target_len, dtype=np.float64)
-        samples = np.interp(dst_indices, src_indices, samples.astype(np.float64))
+    if src_rate != TARGET_SAMPLE_RATE and len(mono) > 1 and src_rate > 0:
+        target_len = max(1, int(round(len(mono) * TARGET_SAMPLE_RATE / src_rate)))
+        if target_len == 1:
+            resampled = [mono[0]]
+        else:
+            step = (len(mono) - 1) / (target_len - 1)
+            last_idx = len(mono) - 1
+            resampled = []
+            for i in range(target_len):
+                pos = i * step
+                lo = int(pos)
+                hi = lo + 1 if lo < last_idx else last_idx
+                frac = pos - lo
+                resampled.append(mono[lo] + (mono[hi] - mono[lo]) * frac)
+    else:
+        resampled = mono
 
-    clipped = np.clip(np.rint(samples), -32768, 32767).astype("<i2")
-    return clipped.tobytes()
+    out = array("h", (max(-32768, min(32767, int(round(v)))) for v in resampled))
+    if sys.byteorder != "little":
+        out.byteswap()
+    return out.tobytes()
 
 
 def compute_rms_level(pcm16_bytes: bytes) -> float:
@@ -68,10 +93,17 @@ def compute_rms_level(pcm16_bytes: bytes) -> float:
     """
     if not pcm16_bytes:
         return 0.0
-    samples = np.frombuffer(pcm16_bytes, dtype="<i2").astype(np.float32) / 32768.0
+    usable_bytes = (len(pcm16_bytes) // 2) * 2
+    if usable_bytes == 0:
+        return 0.0
+    samples = array("h")
+    samples.frombytes(pcm16_bytes[:usable_bytes])
+    if sys.byteorder != "little":
+        samples.byteswap()
     if len(samples) == 0:
         return 0.0
-    rms = float(np.sqrt(np.mean(np.square(samples))))
+    mean_square = sum((s / 32768.0) ** 2 for s in samples) / len(samples)
+    rms = math.sqrt(mean_square)
     return min(1.0, max(0.0, rms * 3.5))
 
 

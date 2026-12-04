@@ -28,6 +28,35 @@ let overlayClickThrough = false;
 let overlayVisible = true;
 let sessionRunning = false;
 let isQuitting = false;
+let activeRuntimeRoot = path.resolve(__dirname, "..", "..");
+
+/**
+ * 解析打包态下的可写运行数据根目录：
+ * 1. 便携版优先使用可执行文件所在目录（PORTABLE_EXECUTABLE_DIR）；
+ * 2. 安装版优先检测程序安装目录是否可写，可写时直接使用程序目录；
+ * 3. 安装在受保护只读目录时回退至“文档/Fast-live-Translate”。
+ */
+function resolvePackagedRuntimeRoot(): string {
+  const portableDir = process.env.PORTABLE_EXECUTABLE_DIR?.trim();
+  const candidates = [
+    ...(portableDir ? [portableDir] : []),
+    path.dirname(app.getPath("exe")),
+    path.join(app.getPath("documents"), "Fast-live-Translate"),
+  ];
+
+  for (const dir of candidates) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const probe = path.join(dir, `.flt-write-probe-${process.pid}`);
+      fs.writeFileSync(probe, "");
+      fs.unlinkSync(probe);
+      return dir;
+    } catch {
+      // 目录不可写时继续尝试下一个候选目录
+    }
+  }
+  return path.join(app.getPath("documents"), "Fast-live-Translate");
+}
 
 /**
  * 探测本地 Python 后端服务是否已就绪。
@@ -59,8 +88,11 @@ async function ensureBackendRunning(): Promise<void> {
   let runtimeRoot = "";
 
   if (app.isPackaged) {
-    runtimeRoot = app.getPath("userData");
+    runtimeRoot = resolvePackagedRuntimeRoot();
     fs.mkdirSync(runtimeRoot, { recursive: true });
+    for (const sub of ["transcripts", "glossaries", "state"]) {
+      fs.mkdirSync(path.join(runtimeRoot, "data", sub), { recursive: true });
+    }
 
     const bundledTranslator = path.join(process.resourcesPath, "TRANSLATOR.md");
     const userTranslator = path.join(runtimeRoot, "TRANSLATOR.md");
@@ -76,6 +108,7 @@ async function ensureBackendRunning(): Promise<void> {
     command = fs.existsSync(venvPython) ? venvPython : "python";
     args = ["-m", "flt_backend.main"];
   }
+  activeRuntimeRoot = runtimeRoot;
 
   let exitedEarly = false;
   backendProcess = spawn(command, args, {
@@ -184,6 +217,12 @@ function refreshTrayMenu(): void {
       label: sessionRunning ? "停止听译" : "开始听译",
       click: () => {
         void toggleSessionFromTray();
+      },
+    },
+    {
+      label: "打开数据目录",
+      click: () => {
+        void shell.openPath(activeRuntimeRoot);
       },
     },
     { type: "separator" },

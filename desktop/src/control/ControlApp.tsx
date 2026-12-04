@@ -716,6 +716,13 @@ export function ControlApp() {
           >
             导入术语文件
           </button>
+          <button
+            type="button"
+            className="btn btn-compact"
+            onClick={() => void api.openSystemDir("glossaries")}
+          >
+            打开术语库目录
+          </button>
           <input
             ref={fileInputRef}
             type="file"
@@ -870,13 +877,22 @@ export function ControlApp() {
             />
           </label>
 
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => void handleSaveEngineConfig()}
-          >
-            保存配置
-          </button>
+          <div className="glossary-toolbar">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void handleSaveEngineConfig()}
+            >
+              保存配置
+            </button>
+            <button
+              type="button"
+              className="btn btn-compact"
+              onClick={() => void api.openSystemDir("root")}
+            >
+              打开配置目录
+            </button>
+          </div>
         </div>
       </TopLayerDialog>
 
@@ -892,9 +908,9 @@ export function ControlApp() {
           <button
             type="button"
             className="btn btn-compact"
-            onClick={() => void api.openTranscriptsDir()}
+            onClick={() => void api.openSystemDir("transcripts")}
           >
-            打开记录目录
+            打开历史目录
           </button>
         </div>
 

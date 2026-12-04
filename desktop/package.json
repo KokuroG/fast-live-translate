@@ -1,6 +1,6 @@
 {
   "name": "fast-live-translate-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Fast-live-Translate Electron + React + TypeScript desktop client",
   "main": "dist-electron/main.js",
@@ -16,21 +16,20 @@
     "package:backend": "..\\backend\\.venv\\Scripts\\python.exe -m PyInstaller --noconfirm --clean ..\\backend\\flt-backend.spec --distpath ..\\backend\\dist --workpath ..\\backend\\build",
     "package": "pnpm run package:backend && pnpm run build && electron-builder --win nsis portable"
   },
-  "dependencies": {
+  "dependencies": {},
+  "devDependencies": {
     "@fontsource/noto-sans-sc": "^5.2.0",
     "@fontsource/noto-serif-sc": "^5.2.0",
-    "input-switch-polyfill": "^1.0.2",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
-  },
-  "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.0",
     "electron": "^35.0.0",
     "electron-builder": "^25.1.8",
+    "input-switch-polyfill": "^1.0.2",
     "jsdom": "^26.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
     "vitest": "^3.0.5",
@@ -39,30 +38,38 @@
   "build": {
     "appId": "com.fastlivetranslate.desktop",
     "productName": "Fast-live-Translate",
+    "compression": "maximum",
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
     "directories": {
       "output": "release"
     },
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
-      "electron/assets/**/*"
+      "electron/assets/**/*",
+      "!node_modules/**/*"
     ],
     "extraResources": [
       {
-        "from": "../backend/dist/flt-backend",
-        "to": "backend"
+        "from": "../backend/dist/flt-backend.exe",
+        "to": "backend/flt-backend.exe"
       },
       {
         "from": "../TRANSLATOR.md",
         "to": "TRANSLATOR.md"
-      },
-      {
-        "from": "../.env.example",
-        "to": ".env.example"
-      },
+      }
+    ],
+    "extraFiles": [
       {
         "from": "../README.md",
         "to": "README.md"
+      },
+      {
+        "from": "../TRANSLATOR.md",
+        "to": "TRANSLATOR.md"
       }
     ],
     "win": {
