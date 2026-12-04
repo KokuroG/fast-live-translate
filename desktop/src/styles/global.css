@@ -296,6 +296,70 @@ input[type="checkbox"][switch]:checked::before {
   background-color: rgba(228, 234, 238, 0.45);
 }
 
+.transcript-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-danger-outline {
+  color: var(--status-recording);
+  border-color: rgba(147, 74, 52, 0.35);
+}
+
+.btn-danger-outline:hover {
+  background-color: rgba(147, 74, 52, 0.1);
+  border-color: var(--status-recording);
+}
+
+.history-list {
+  display: grid;
+  gap: 10px;
+}
+
+.history-empty {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--text-body);
+}
+
+.history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface-elevated);
+}
+
+.history-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.history-name {
+  font-size: var(--text-body);
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.history-info {
+  font-size: var(--text-compact);
+  color: var(--text-secondary);
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .transcript-heading {
   margin: 0;
   font-family: var(--font-display);
@@ -548,53 +612,220 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  align-items: center;
 }
 
 .overlay-surface {
   position: relative;
+  container-type: inline-size;
+  container-name: overlay;
+  width: min(780px, calc(100vw - 20px));
+  height: 220px;
+  min-width: 360px;
+  min-height: 150px;
   border-radius: var(--radius-overlay);
-  padding: 14px 18px;
+  padding: 8px 12px;
   color: var(--text-on-overlay);
   box-shadow: var(--shadow-overlay);
-  border: 1px solid rgba(238, 243, 246, 0.16);
-  backdrop-filter: blur(10px);
+  border: 1px solid rgba(238, 243, 246, 0.18);
+  backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.overlay-surface-electron {
+  width: 100%;
+  height: 100%;
 }
 
 .overlay-dragbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  -webkit-app-region: drag;
+  gap: 6px;
+  flex-shrink: 0;
+  cursor: grab;
+  user-select: none;
+  border-bottom: 1px solid rgba(238, 243, 246, 0.14);
+  padding-bottom: 6px;
+  min-height: 36px;
+}
+
+.overlay-dragbar:active {
+  cursor: grabbing;
+}
+
+.overlay-drag-zone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 28px;
+  min-height: 34px;
+  padding-inline: 4px;
+  flex: 1;
+}
+
+.overlay-grip-icon {
   opacity: 0.72;
+  flex-shrink: 0;
 }
 
 .overlay-drag-title {
+  font-family: var(--font-display);
   font-size: var(--text-compact);
-  font-weight: 500;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.overlay-pin-btn {
-  -webkit-app-region: no-drag;
+.overlay-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.overlay-select,
+.overlay-swap-btn,
+.overlay-action-btn,
+.overlay-clear-btn,
+.overlay-close-btn {
+  min-height: 34px;
+  height: 34px;
+  border-radius: 7px;
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--easing-standard),
+    border-color var(--duration-fast) var(--easing-standard);
+}
+
+.overlay-jump-btn {
   min-width: 48px;
   min-height: 48px;
-  padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid rgba(238, 243, 246, 0.24);
-  background: rgba(238, 243, 246, 0.12);
-  color: var(--text-on-overlay);
   font-family: var(--font-body);
   font-size: var(--text-compact);
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--easing-standard),
+    border-color var(--duration-fast) var(--easing-standard);
+}
+
+.overlay-select {
+  padding: 0 6px;
+  border: 1px solid rgba(238, 243, 246, 0.24);
+  background-color: rgba(34, 44, 52, 0.88);
+  color: var(--text-on-overlay);
+  max-width: 118px;
+}
+
+.overlay-swap-btn {
+  min-width: 34px;
+  padding: 0 6px;
+  border: 1px solid rgba(238, 243, 246, 0.24);
+  background-color: rgba(238, 243, 246, 0.12);
+  color: var(--text-on-overlay);
+  line-height: 1;
+}
+
+.overlay-swap-btn:hover {
+  background-color: rgba(238, 243, 246, 0.22);
+}
+
+.overlay-action-btn {
+  padding: 0 10px;
+  border: 1px solid transparent;
+  color: var(--text-on-accent);
+  white-space: nowrap;
+}
+
+.overlay-action-start {
+  background-color: var(--accent-primary);
+  border-color: rgba(238, 243, 246, 0.2);
+}
+
+.overlay-action-start:hover {
+  background-color: var(--accent-primary-hover);
+}
+
+.overlay-action-stop {
+  background-color: var(--status-recording);
+  border-color: rgba(238, 243, 246, 0.2);
+}
+
+.overlay-action-stop:hover {
+  background-color: var(--status-recording-hover);
+}
+
+.overlay-clear-btn {
+  padding: 0 10px;
+  border: 1px solid rgba(238, 243, 246, 0.24);
+  background-color: rgba(238, 243, 246, 0.12);
+  color: var(--text-on-overlay);
+  white-space: nowrap;
+}
+
+.overlay-clear-btn:hover {
+  background-color: rgba(238, 243, 246, 0.22);
+}
+
+.overlay-close-btn {
+  min-width: 34px;
+  padding: 0;
+  border: 1px solid rgba(238, 243, 246, 0.24);
+  background-color: rgba(238, 243, 246, 0.08);
+  color: var(--text-on-overlay);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.overlay-close-btn:hover {
+  background-color: rgba(147, 74, 52, 0.85);
+  border-color: rgba(238, 243, 246, 0.35);
+}
+
+.overlay-select:focus-visible,
+.overlay-swap-btn:focus-visible,
+.overlay-action-btn:focus-visible,
+.overlay-clear-btn:focus-visible,
+.overlay-close-btn:focus-visible,
+.overlay-jump-btn:focus-visible,
+.overlay-lines:focus-visible {
+  outline: 3px solid #7ec4c6;
+  outline-offset: 2px;
+}
+
+.overlay-error-strip {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background-color: rgba(147, 74, 52, 0.85);
+  color: var(--text-on-accent);
+  font-size: var(--text-compact);
+  flex-shrink: 0;
 }
 
 .overlay-lines {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(238, 243, 246, 0.35) transparent;
+}
+
+.overlay-entry-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .overlay-line {
@@ -608,4 +839,213 @@ dialog.flt-dialog[open]:not([data-closing])::backdrop {
   margin: 0;
   font-size: 0.875rem;
   color: rgba(238, 243, 246, 0.82);
+}
+
+.overlay-jump-btn {
+  position: absolute;
+  right: 22px;
+  bottom: 20px;
+  padding: 0 14px;
+  border: 1px solid rgba(238, 243, 246, 0.3);
+  background-color: rgba(38, 97, 99, 0.94);
+  color: var(--text-on-accent);
+  box-shadow: 0 4px 12px rgba(18, 25, 31, 0.45);
+  z-index: 3;
+}
+
+.overlay-resize-handle {
+  position: absolute;
+  z-index: 4;
+  touch-action: none;
+}
+
+.overlay-resize-n {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.overlay-resize-s {
+  bottom: 0;
+  left: 12px;
+  right: 16px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.overlay-resize-e {
+  top: 12px;
+  right: 0;
+  bottom: 16px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.overlay-resize-w {
+  top: 12px;
+  left: 0;
+  bottom: 12px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.overlay-resize-nw {
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}
+
+.overlay-resize-ne {
+  top: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+.overlay-resize-sw {
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+.overlay-resize-se {
+  bottom: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  color: rgba(238, 243, 246, 0.65);
+}
+
+@container overlay (max-width: 660px) {
+  .overlay-drag-title {
+    display: none;
+  }
+}
+
+@container overlay (max-width: 480px) {
+  .overlay-select {
+    max-width: 78px;
+    padding: 0 4px;
+  }
+  .overlay-action-btn,
+  .overlay-clear-btn {
+    padding: 0 6px;
+  }
+}
+
+/* 初次启动引导界面样式 */
+.onboarding-shell {
+  min-height: 100dvh;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: clamp(16px, 3vw, 32px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.onboarding-panel {
+  width: 100%;
+  background-color: rgba(243, 246, 248, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  padding: clamp(18px, 3vw, 28px);
+  display: grid;
+  gap: 18px;
+}
+
+.onboarding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.onboarding-step-indicator {
+  font-size: var(--text-compact);
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.onboarding-body {
+  display: grid;
+  gap: 16px;
+}
+
+.onboarding-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.onboarding-guide-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-body);
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.onboarding-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.onboarding-url-link {
+  font-size: var(--text-compact);
+  color: var(--accent-primary);
+  word-break: break-all;
+}
+
+.onboarding-key-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.onboarding-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.onboarding-actions-split {
+  justify-content: space-between;
+}
+
+@media (max-width: 480px) {
+  .onboarding-key-row {
+    grid-template-columns: 1fr;
+  }
+  .onboarding-actions,
+  .onboarding-actions-split {
+    flex-direction: column-reverse;
+  }
+  .onboarding-actions .btn {
+    width: 100%;
+  }
 }

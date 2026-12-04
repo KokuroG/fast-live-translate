@@ -21,7 +21,5 @@ data/
 *.log
 backend/native/**/bin/
 backend/native/**/obj/
-backend/native/**/bin/
-backend/native/**/obj/
-backend/native/**/bin/
-backend/native/**/obj/
+backend/build/
+backend/dist/

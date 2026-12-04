@@ -1,4 +1,15 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  screen,
+  shell,
+  Tray,
+} from "electron";
 import { ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -12,8 +23,11 @@ const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || "http://127.0.0.1:5173
 let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
+let tray: Tray | null = null;
 let overlayClickThrough = false;
 let overlayVisible = true;
+let sessionRunning = false;
+let isQuitting = false;
 
 /**
  * 探测本地 Python 后端服务是否已就绪。
@@ -33,22 +47,42 @@ function checkBackendReady(): Promise<boolean> {
 }
 
 /**
- * 若本地后端尚未运行，则拉起 Python 3.13 听译后端子进程并等待就绪。
+ * 若本地后端尚未运行，则拉起 Python 3.13 听译后端子进程或打包后的独立后端并等待就绪。
  */
 async function ensureBackendRunning(): Promise<void> {
   if (await checkBackendReady()) {
     return;
   }
 
-  const projectRoot = path.resolve(__dirname, "..", "..");
-  const venvPython = path.join(projectRoot, "backend", ".venv", "Scripts", "python.exe");
-  const pythonCmd = fs.existsSync(venvPython) ? venvPython : "python";
+  let command = "";
+  let args: string[] = [];
+  let runtimeRoot = "";
 
-  backendProcess = spawn(pythonCmd, ["-m", "flt_backend.main"], {
-    cwd: projectRoot,
+  if (app.isPackaged) {
+    runtimeRoot = app.getPath("userData");
+    fs.mkdirSync(runtimeRoot, { recursive: true });
+
+    const bundledTranslator = path.join(process.resourcesPath, "TRANSLATOR.md");
+    const userTranslator = path.join(runtimeRoot, "TRANSLATOR.md");
+    if (!fs.existsSync(userTranslator) && fs.existsSync(bundledTranslator)) {
+      fs.copyFileSync(bundledTranslator, userTranslator);
+    }
+
+    command = path.join(process.resourcesPath, "backend", "flt-backend.exe");
+    args = [];
+  } else {
+    runtimeRoot = path.resolve(__dirname, "..", "..");
+    const venvPython = path.join(runtimeRoot, "backend", ".venv", "Scripts", "python.exe");
+    command = fs.existsSync(venvPython) ? venvPython : "python";
+    args = ["-m", "flt_backend.main"];
+  }
+
+  let exitedEarly = false;
+  backendProcess = spawn(command, args, {
+    cwd: runtimeRoot,
     env: {
       ...process.env,
-      FLT_PROJECT_ROOT: projectRoot,
+      FLT_PROJECT_ROOT: runtimeRoot,
       FLT_BACKEND_HOST: BACKEND_HOST,
       FLT_BACKEND_PORT: String(BACKEND_PORT),
     },
@@ -56,8 +90,15 @@ async function ensureBackendRunning(): Promise<void> {
     windowsHide: true,
   });
 
-  for (let i = 0; i < 40; i += 1) {
+  backendProcess.once("exit", () => {
+    exitedEarly = true;
+  });
+
+  for (let i = 0; i < 60; i += 1) {
     if (await checkBackendReady()) {
+      return;
+    }
+    if (exitedEarly) {
       return;
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -68,9 +109,9 @@ async function ensureBackendRunning(): Promise<void> {
  * 加载主界面或透明悬浮窗页面 URL。
  */
 function loadRoute(win: BrowserWindow, hashRoute: string): void {
-  const isPackaged = app.isPackaged;
+  const useDist = app.isPackaged || process.env.FLT_USE_DIST === "1";
   const htmlPath = path.join(__dirname, "..", "dist", "index.html");
-  if (!isPackaged) {
+  if (!useDist) {
     win.webContents.once("did-fail-load", () => {
       if (!win.isDestroyed() && fs.existsSync(htmlPath)) {
         void win.loadFile(htmlPath, { hash: hashRoute.replace(/^#/, "") });
@@ -80,6 +121,150 @@ function loadRoute(win: BrowserWindow, hashRoute: string): void {
   } else {
     void win.loadFile(htmlPath, { hash: hashRoute.replace(/^#/, "") });
   }
+}
+
+/**
+ * 向本地 Python 后端发送简单 HTTP POST 请求并返回是否成功。
+ */
+function postBackendAction(apiPath: string, timeoutMs = 2500): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = http.request(
+      `${BACKEND_URL}${apiPath}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      },
+      (res) => {
+        res.resume();
+        resolve((res.statusCode ?? 500) < 400);
+      },
+    );
+    req.on("error", () => resolve(false));
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      resolve(false);
+    });
+    req.write("{}");
+    req.end();
+  });
+}
+
+/**
+ * 同步更新托盘右键菜单内容（根据当前听译运行状态切换操作文案）。
+ */
+function refreshTrayMenu(): void {
+  if (!tray) {
+    return;
+  }
+  const menu = Menu.buildFromTemplate([
+    {
+      label: "打开悬浮窗",
+      click: () => {
+        if (!overlayWindow || overlayWindow.isDestroyed()) {
+          createOverlayWindow();
+        }
+        applyOverlayVisible(true);
+        overlayWindow?.focus();
+      },
+    },
+    {
+      label: "打开主界面",
+      click: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) {
+          createMainWindow();
+        }
+        if (mainWindow?.isMinimized()) {
+          mainWindow.restore();
+        }
+        mainWindow?.show();
+        mainWindow?.focus();
+      },
+    },
+    {
+      label: sessionRunning ? "停止听译" : "开始听译",
+      click: () => {
+        void toggleSessionFromTray();
+      },
+    },
+    { type: "separator" },
+    {
+      label: "退出",
+      click: () => {
+        void gracefulShutdownAndQuit();
+      },
+    },
+  ]);
+  tray.setContextMenu(menu);
+}
+
+/**
+ * 通过托盘菜单切换后端听译会话启动或停止状态。
+ */
+async function toggleSessionFromTray(): Promise<void> {
+  const targetPath = sessionRunning ? "/api/session/stop" : "/api/session/start";
+  const ok = await postBackendAction(targetPath, 4000);
+  if (ok) {
+    sessionRunning = !sessionRunning;
+    refreshTrayMenu();
+  }
+}
+
+/**
+ * 创建系统托盘图标并绑定单击恢复与右键菜单。
+ */
+function createTray(): void {
+  if (tray) {
+    return;
+  }
+  const candidates = [
+    path.join(__dirname, "..", "electron", "assets", "tray-icon.png"),
+    path.join(process.resourcesPath || "", "electron", "assets", "tray-icon.png"),
+  ];
+  const iconPath = candidates.find((p) => p && fs.existsSync(p));
+  const icon = iconPath ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty();
+  tray = new Tray(icon);
+  tray.setToolTip("Fast-live-Translate");
+  tray.on("click", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createMainWindow();
+    }
+    if (mainWindow?.isMinimized()) {
+      mainWindow.restore();
+    }
+    mainWindow?.show();
+    mainWindow?.focus();
+  });
+  refreshTrayMenu();
+}
+
+/**
+ * 退出前同步保存字幕、关闭后端服务并释放所有窗口与托盘资源。
+ */
+async function gracefulShutdownAndQuit(): Promise<void> {
+  if (isQuitting) {
+    return;
+  }
+  isQuitting = true;
+
+  await postBackendAction("/api/system/shutdown", 3000);
+
+  if (backendProcess && !backendProcess.killed) {
+    backendProcess.kill();
+    backendProcess = null;
+  }
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.destroy();
+    overlayWindow = null;
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.destroy();
+    mainWindow = null;
+  }
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
+  app.quit();
 }
 
 /**
@@ -103,11 +288,15 @@ function createMainWindow(): void {
 
   loadRoute(mainWindow, "");
 
+  mainWindow.on("close", (evt) => {
+    if (!isQuitting) {
+      evt.preventDefault();
+      void gracefulShutdownAndQuit();
+    }
+  });
+
   mainWindow.on("closed", () => {
     mainWindow = null;
-    if (overlayWindow && !overlayWindow.isDestroyed()) {
-      overlayWindow.close();
-    }
   });
 }
 
@@ -117,8 +306,8 @@ function createMainWindow(): void {
 function createOverlayWindow(): void {
   const display = screen.getPrimaryDisplay();
   const workArea = display.workArea;
-  const width = 760;
-  const height = 176;
+  const width = 780;
+  const height = 220;
   const x = Math.round(workArea.x + (workArea.width - width) / 2);
   const y = Math.round(workArea.y + workArea.height - height - 36);
 
@@ -127,8 +316,8 @@ function createOverlayWindow(): void {
     height,
     x,
     y,
-    minWidth: 320,
-    minHeight: 96,
+    minWidth: 360,
+    minHeight: 150,
     transparent: true,
     frame: false,
     alwaysOnTop: true,
@@ -185,6 +374,17 @@ function applyOverlayVisible(visible: boolean): void {
 function registerIpcHandlers(): void {
   ipcMain.handle("app:get-backend-url", () => BACKEND_URL);
 
+  ipcMain.handle("app:sync-running-state", (_evt, running: boolean) => {
+    sessionRunning = Boolean(running);
+    refreshTrayMenu();
+  });
+
+  ipcMain.handle("app:open-external-url", async (_evt, url: string) => {
+    if (typeof url === "string" && url.startsWith("https://")) {
+      await shell.openExternal(url);
+    }
+  });
+
   ipcMain.handle("overlay:set-visible", (_evt, visible: boolean) => {
     applyOverlayVisible(Boolean(visible));
     return overlayVisible;
@@ -195,6 +395,13 @@ function registerIpcHandlers(): void {
     return overlayClickThrough;
   });
 
+  ipcMain.handle("overlay:get-bounds", () => {
+    if (!overlayWindow || overlayWindow.isDestroyed()) {
+      return null;
+    }
+    return overlayWindow.getBounds();
+  });
+
   ipcMain.handle(
     "overlay:set-bounds",
     (_evt, bounds: { x?: number; y?: number; width?: number; height?: number }) => {
@@ -202,11 +409,17 @@ function registerIpcHandlers(): void {
         return;
       }
       const current = overlayWindow.getBounds();
+      const nextWidth =
+        typeof bounds.width === "number" ? Math.max(360, Math.round(bounds.width)) : current.width;
+      const nextHeight =
+        typeof bounds.height === "number"
+          ? Math.max(150, Math.round(bounds.height))
+          : current.height;
       overlayWindow.setBounds({
         x: typeof bounds.x === "number" ? Math.round(bounds.x) : current.x,
         y: typeof bounds.y === "number" ? Math.round(bounds.y) : current.y,
-        width: typeof bounds.width === "number" ? Math.round(bounds.width) : current.width,
-        height: typeof bounds.height === "number" ? Math.round(bounds.height) : current.height,
+        width: nextWidth,
+        height: nextHeight,
       });
     },
   );
@@ -237,6 +450,7 @@ function registerIpcHandlers(): void {
 app.whenReady().then(async () => {
   await ensureBackendRunning();
   registerIpcHandlers();
+  createTray();
   createMainWindow();
   createOverlayWindow();
 

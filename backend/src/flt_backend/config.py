@@ -16,19 +16,25 @@ SUPPORTED_LANGUAGES: dict[str, str] = {
     "ja": "日语",
     "ko": "韩语",
     "fr": "法语",
+    "ru": "俄语",
+    "ar": "阿拉伯语",
+    "es": "西班牙语",
 }
 
-LanguageCode = Literal["zh-CN", "en", "ja", "ko", "fr"]
-SourceLanguageCode = Literal["auto", "zh-CN", "en", "ja", "ko", "fr"]
+LanguageCode = Literal["zh-CN", "en", "ja", "ko", "fr", "ru", "ar", "es"]
+SourceLanguageCode = Literal["auto", "zh-CN", "en", "ja", "ko", "fr", "ru", "ar", "es"]
 AudioMode = Literal["process_loopback", "system_loopback"]
 
 
 def resolve_project_root() -> Path:
     """定位项目根目录路径。
 
-    返回包含 backend 与 desktop 的项目根目录 Path 对象；
+    优先读取环境变量 `FLT_PROJECT_ROOT`；未设置时向上查找包含 `backend` 目录的项目根目录，
     若在打包或特殊目录结构下未命中，则回退至当前工作目录。
     """
+    env_root = os.getenv("FLT_PROJECT_ROOT", "").strip()
+    if env_root:
+        return Path(env_root).resolve()
     current = Path(__file__).resolve()
     for parent in current.parents:
         if (parent / "TRANSLATOR.md").exists() or (parent / "backend").is_dir():
@@ -48,8 +54,8 @@ class OverlaySettings(BaseModel):
     show_bilingual: bool = True
     x: int | None = None
     y: int | None = None
-    width: int = Field(default=760, ge=320, le=1920)
-    height: int = Field(default=176, ge=96, le=600)
+    width: int = Field(default=780, ge=360, le=1920)
+    height: int = Field(default=240, ge=140, le=900)
 
 
 class AppConfig(BaseModel):
@@ -57,8 +63,9 @@ class AppConfig(BaseModel):
 
     source_language: SourceLanguageCode = "auto"
     target_language: LanguageCode = "zh-CN"
-    live_model: str = "gemini-3.5-live-translate-preview"
+    live_model: str = "gemini-4-live-translate"
     research_model: str = "gemini-4-hydrogen"
+    onboarding_completed: bool = False
     echo_target_language: bool = True
     audio_playback_enabled: bool = False
     audio_mode: AudioMode = "process_loopback"
@@ -107,7 +114,7 @@ class ConfigManager:
     def _load_config(self) -> AppConfig:
         """从本地 JSON 状态文件读取配置；不存在或损坏时返回默认配置。"""
         defaults = {
-            "live_model": os.getenv("FLT_LIVE_MODEL", "gemini-3.5-live-translate-preview"),
+            "live_model": os.getenv("FLT_LIVE_MODEL", "gemini-4-live-translate"),
             "research_model": os.getenv("FLT_RESEARCH_MODEL", "gemini-4-hydrogen"),
         }
         if self.config_path.exists():
@@ -171,13 +178,17 @@ class ConfigManager:
         os.environ["GEMINI_API_KEY"] = cleaned
 
     def get_public_status(self) -> dict[str, Any]:
-        """生成可安全返回前端的配置视图，对 API 密钥进行脱敏处理。"""
+        """生成可安全返回前端的配置视图，对 API 密钥进行脱敏处理并附带引导状态。"""
         key = self.get_api_key()
         masked = f"****{key[-4:]}" if len(key) >= 4 else ""
+        env_exists = self.env_path.exists()
+        needs_onboarding = (not env_exists) or (not self._config.onboarding_completed)
         return {
             "config": self._config.model_dump(),
             "api_key_configured": bool(key),
             "api_key_masked": masked,
+            "env_exists": env_exists,
+            "needs_onboarding": needs_onboarding,
             "supported_languages": [
                 {"code": code, "name": name} for code, name in SUPPORTED_LANGUAGES.items()
             ],

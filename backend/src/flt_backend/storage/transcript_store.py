@@ -199,17 +199,148 @@ class TranscriptStore:
         with self._lock:
             return list(self._entries[-limit:])
 
+    def clear_current_entries(self) -> None:
+        """清空内存中当前实时译文列表并重置活跃会话前缀（保留磁盘历史文件）。"""
+        with self._lock:
+            self._entries.clear()
+            self._session_stem = ""
+            self._session_start = None if hasattr(self, "_session_start") else None
+
+    def flush_current_session(self) -> dict[str, Any]:
+        """同步将当前会话全部记录刷新落盘并返回当前会话信息。
+
+        返回:
+            包含当前会话前缀及文件路径的字典；若无活跃会话则返回空字典。
+        """
+        with self._lock:
+            if not self._session_stem or not self._entries:
+                return {}
+
+            jsonl_path = self.transcripts_dir / f"{self._session_stem}.jsonl"
+            txt_path = self.transcripts_dir / f"{self._session_stem}.txt"
+            srt_path = self.transcripts_dir / f"{self._session_stem}.srt"
+
+            tmp_jsonl = jsonl_path.with_suffix(".jsonl.tmp")
+            with tmp_jsonl.open("w", encoding="utf-8") as f:
+                for entry in self._entries:
+                    f.write(json.dumps(entry.to_dict(), ensure_ascii=False) + "\n")
+            tmp_jsonl.replace(jsonl_path)
+
+            tmp_txt = txt_path.with_suffix(".txt.tmp")
+            with tmp_txt.open("w", encoding="utf-8") as f:
+                for entry in self._entries:
+                    display_text = entry.corrected_text or entry.translated_text
+                    if entry.source_text:
+                        f.write(f"[{entry.timestamp}] {display_text} ({entry.source_text})\n")
+                    else:
+                        f.write(f"[{entry.timestamp}] {display_text}\n")
+            tmp_txt.replace(txt_path)
+
+            tmp_srt = srt_path.with_suffix(".srt.tmp")
+            with tmp_srt.open("w", encoding="utf-8") as f:
+                for entry in self._entries:
+                    display_text = entry.corrected_text or entry.translated_text
+                    f.write(
+                        f"{entry.index}\n"
+                        f"{_format_srt_timestamp(entry.elapsed_start_sec)} --> "
+                        f"{_format_srt_timestamp(entry.elapsed_end_sec)}\n"
+                        f"{display_text}\n\n"
+                    )
+            tmp_srt.replace(srt_path)
+
+            return {
+                "stem": self._session_stem,
+                "count": len(self._entries),
+                "jsonl": str(jsonl_path),
+                "txt": str(txt_path),
+                "srt": str(srt_path),
+            }
+
+    def resolve_history_file(self, stem: str, prefer_txt: bool = True) -> Path | None:
+        """安全解析历史字幕文件路径，防止路径穿越。
+
+        参数:
+            stem: 会话文件前缀名（不含路径分隔符与扩展名）。
+            prefer_txt: 是否优先返回可读性更好的 TXT 文件。
+
+        返回:
+            存在且合法的文件 Path 对象；无效或不存在时返回 None。
+        """
+        cleaned = stem.strip()
+        if not cleaned or Path(cleaned).name != cleaned or "/" in cleaned or "\\" in cleaned:
+            return None
+
+        root_resolved = self.transcripts_dir.resolve()
+        exts = [".txt", ".srt", ".jsonl"] if prefer_txt else [".jsonl", ".txt", ".srt"]
+        for ext in exts:
+            candidate = (self.transcripts_dir / f"{cleaned}{ext}").resolve()
+            if candidate.parent != root_resolved:
+                continue
+            if candidate.exists() and candidate.is_file():
+                return candidate
+        return None
+
+    def delete_history(self, stem: str) -> bool:
+        """删除指定会话前缀对应的全部字幕历史文件（jsonl/txt/srt）。
+
+        参数:
+            stem: 会话文件前缀名。
+
+        返回:
+            若至少删除了一个文件返回 True，否则返回 False。
+        """
+        cleaned = stem.strip()
+        if not cleaned or Path(cleaned).name != cleaned or "/" in cleaned or "\\" in cleaned:
+            return False
+
+        root_resolved = self.transcripts_dir.resolve()
+        deleted_any = False
+        with self._lock:
+            for ext in (".jsonl", ".txt", ".srt"):
+                candidate = (self.transcripts_dir / f"{cleaned}{ext}").resolve()
+                if candidate.parent == root_resolved and candidate.exists() and candidate.is_file():
+                    candidate.unlink()
+                    deleted_any = True
+            if deleted_any and self._session_stem == cleaned:
+                self._entries.clear()
+                self._session_stem = ""
+        return deleted_any
+
     def list_transcript_files(self) -> list[dict[str, Any]]:
-        """列出字幕存储目录中的所有历史字幕文件元信息。"""
-        files: list[dict[str, Any]] = []
-        for path in sorted(self.transcripts_dir.glob("*.jsonl"), reverse=True):
+        """按会话前缀聚合列出字幕存储目录中的历史字幕文件元信息。"""
+        grouped: dict[str, dict[str, Any]] = {}
+        for path in self.transcripts_dir.iterdir():
+            if not path.is_file() or path.suffix.lower() not in {".jsonl", ".txt", ".srt"}:
+                continue
+            stem = path.stem
             stat = path.stat()
-            files.append(
-                {
+            ext = path.suffix.lower().lstrip(".")
+            item = grouped.get(stem)
+            if item is None:
+                grouped[stem] = {
+                    "stem": stem,
                     "name": path.name,
                     "path": str(path),
+                    "jsonl_path": str(path) if ext == "jsonl" else "",
+                    "formats": [ext],
                     "size_bytes": stat.st_size,
                     "modified_at": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+                    "_mtime": stat.st_mtime,
                 }
-            )
-        return files
+            else:
+                if ext not in item["formats"]:
+                    item["formats"].append(ext)
+                item["size_bytes"] += stat.st_size
+                if stat.st_mtime > item["_mtime"]:
+                    item["_mtime"] = stat.st_mtime
+                    item["modified_at"] = datetime.fromtimestamp(stat.st_mtime).isoformat()
+                if ext == "txt":
+                    item["name"] = path.name
+                    item["path"] = str(path)
+                elif ext == "jsonl":
+                    item["jsonl_path"] = str(path)
+
+        result = sorted(grouped.values(), key=lambda x: x["_mtime"], reverse=True)
+        for row in result:
+            row.pop("_mtime", None)
+        return result

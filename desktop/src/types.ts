@@ -1,6 +1,6 @@
 /** 桌面端与后端共享的数据模型类型定义。 */
 
-export type LanguageCode = "zh-CN" | "en" | "ja" | "ko" | "fr";
+export type LanguageCode = "zh-CN" | "en" | "ja" | "ko" | "fr" | "ru" | "ar" | "es";
 export type SourceLanguageCode = "auto" | LanguageCode;
 export type AudioMode = "process_loopback" | "system_loopback";
 
@@ -34,6 +34,7 @@ export interface AppConfig {
   detected_topic: string;
   research_batch_size: number;
   research_interval_sec: number;
+  onboarding_completed: boolean;
   overlay: OverlaySettings;
 }
 
@@ -46,6 +47,8 @@ export interface PublicConfigResponse {
   config: AppConfig;
   api_key_configured: boolean;
   api_key_masked: string;
+  env_exists: boolean;
+  needs_onboarding: boolean;
   supported_languages: LanguageOption[];
 }
 
@@ -68,6 +71,16 @@ export interface TranscriptEntry {
   target_language: string;
   topic: string;
   corrected_text: string | null;
+}
+
+export interface TranscriptHistoryItem {
+  stem: string;
+  name: string;
+  path: string;
+  jsonl_path?: string;
+  formats: string[];
+  size_bytes: number;
+  modified_at: string;
 }
 
 export interface GlossaryTerm {
@@ -95,6 +108,8 @@ export type LiveWsEvent =
       config: AppConfig;
       api_key_configured: boolean;
       api_key_masked: string;
+      env_exists: boolean;
+      needs_onboarding: boolean;
       supported_languages: LanguageOption[];
       glossaries: GlossaryDocument[];
       entries: TranscriptEntry[];
@@ -105,6 +120,7 @@ export type LiveWsEvent =
   | { type: "subtitle.delta"; source_text: string; translated_text: string }
   | { type: "subtitle.final"; entry: TranscriptEntry }
   | { type: "subtitle.corrected"; entry_id: string; corrected_text: string }
+  | { type: "subtitle.cleared" }
   | { type: "topic.updated"; topic: string }
   | { type: "glossary.updated"; glossaries: GlossaryDocument[]; filename?: string }
   | {
@@ -112,4 +128,6 @@ export type LiveWsEvent =
       config: AppConfig;
       api_key_configured: boolean;
       api_key_masked: string;
+      env_exists: boolean;
+      needs_onboarding: boolean;
     };
