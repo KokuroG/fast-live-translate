@@ -168,13 +168,15 @@ class LiveTranslatorEngine:
         self._draft_translated = ""
         self._draft_source = ""
 
-        entry = self.transcript_store.append_sentence(
+        entry, merged = self.transcript_store.append_or_merge_sentence(
             source_text=source,
             translated_text=translated,
             target_language=target_lang,
             topic=topic,
+            allow_merge=config.sentence_merge_enabled if config else True,
         )
-        await self.on_event({"type": "subtitle.final", "entry": entry.to_dict()})
+        event_type = "subtitle.updated" if merged else "subtitle.final"
+        await self.on_event({"type": event_type, "entry": entry.to_dict()})
         if self.on_final_entry is not None:
             await self.on_final_entry(entry)
 

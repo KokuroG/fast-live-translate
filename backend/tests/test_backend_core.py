@@ -340,3 +340,145 @@ def test_system_paths_and_open_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
         invalid_resp = client.post("/api/system/open-dir", json={"target": "etc"})
         assert invalid_resp.status_code == 400
+
+
+def test_sentence_auto_merge_and_explicit_merge_rewrite_all_formats(tmp_path: Path) -> None:
+    """验证录入时残句自动合并、完整句保持独立以及跨条单句合并重写三格式文件。"""
+    store = TranscriptStore(tmp_path / "transcripts")
+    stem = store.start_session("zh-CN")
+
+    e1, merged1 = store.append_or_merge_sentence(
+        source_text="We are going",
+        translated_text="我们正准备",
+        target_language="zh-CN",
+        elapsed_start_sec=1.0,
+        elapsed_end_sec=2.0,
+    )
+    assert merged1 is False
+
+    e2, merged2 = store.append_or_merge_sentence(
+        source_text="to the boss room",
+        translated_text="前往首领房间。",
+        target_language="zh-CN",
+        elapsed_start_sec=2.8,
+        elapsed_end_sec=4.2,
+    )
+    assert merged2 is True
+    assert e2.entry_id == e1.entry_id
+    assert "我们正准备，前往首领房间。" == e2.translated_text
+    assert e2.elapsed_end_sec == 4.2
+
+    # 前句已以句号完结，后续新句不应被规则自动合并
+    e3, merged3 = store.append_or_merge_sentence(
+        source_text="Watch out",
+        translated_text="小心前方陷阱",
+        target_language="zh-CN",
+        elapsed_start_sec=5.0,
+        elapsed_end_sec=6.0,
+    )
+    assert merged3 is False
+
+    e4, merged4 = store.append_or_merge_sentence(
+        source_text="behind you!",
+        translated_text="就在你身后！",
+        target_language="zh-CN",
+        elapsed_start_sec=9.5,
+        elapsed_end_sec=10.5,
+    )
+    assert merged4 is False
+    assert len(store.get_recent_entries()) == 3
+
+    # 模拟后台模型识别第 2、3 条为同一句，触发跨条合并并重写
+    merge_res = store.merge_entries(
+        [e3.entry_id, e4.entry_id],
+        "小心，陷阱就在你身后！",
+    )
+    assert merge_res is not None
+    assert merge_res["removed_ids"] == [e4.entry_id]
+    recent = store.get_recent_entries()
+    assert len(recent) == 2
+    assert [item.index for item in recent] == [1, 2]
+
+    srt_content = (tmp_path / "transcripts" / f"{stem}.srt").read_text(encoding="utf-8")
+    assert "小心，陷阱就在你身后！" in srt_content
+    txt_content = (tmp_path / "transcripts" / f"{stem}.txt").read_text(encoding="utf-8")
+    assert "小心，陷阱就在你身后！" in txt_content
+
+
+@pytest.mark.asyncio
+async def test_term_researcher_applies_corrections_and_merges(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证后台研究器能够同时消费 corrections 与 merges 并推送对应事件。"""
+    t_store = TranscriptStore(tmp_path / "transcripts")
+    t_store.start_session("zh-CN")
+    a = t_store.append_sentence("First half", "前半句", "zh-CN", elapsed_start_sec=0.5, elapsed_end_sec=1.5)
+    b = t_store.append_sentence("second half", "后半句。", "zh-CN", elapsed_start_sec=1.8, elapsed_end_sec=2.8)
+    c = t_store.append_sentence("Another line", "另一句待润色", "zh-CN", elapsed_start_sec=6.0, elapsed_end_sec=7.0)
+
+    g_store = GlossaryStore(tmp_path / "glossaries")
+    cfg = AppConfig()
+    events: list[dict] = []
+
+    async def _on_event(evt: dict) -> None:
+        events.append(evt)
+
+    researcher = TermResearcher(
+        translator_md_path=Path(__file__).resolve().parents[2] / "TRANSLATOR.md",
+        transcript_store=t_store,
+        glossary_store=g_store,
+        get_config=lambda: cfg,
+        update_topic=lambda _t: None,
+        on_event=_on_event,
+    )
+    researcher._api_key = "dummy-key"
+
+    mock_json = json.dumps(
+        {
+            "detected_topic": "动作游戏实况",
+            "terms": [],
+            "merges": [{"entry_ids": [a.entry_id, b.entry_id], "merged_text": "前半句接后半句。"}],
+            "corrections": [{"entry_id": c.entry_id, "corrected_text": "另一句已润色完成。"}],
+        },
+        ensure_ascii=False,
+    )
+    monkeypatch.setattr(TermResearcher, "_call_gemini_research", staticmethod(lambda *args: mock_json))
+
+    await researcher.process_batch([a, b, c])
+
+    event_types = [e["type"] for e in events]
+    assert "subtitle.merged" in event_types
+    assert "subtitle.corrected" in event_types
+    recent = t_store.get_recent_entries()
+    assert len(recent) == 2
+    assert recent[0].translated_text == "前半句接后半句。"
+    assert recent[1].corrected_text == "另一句已润色完成。"
+
+
+def test_simplified_txt_glossary_and_example_template(tmp_path: Path) -> None:
+    """验证极简 .txt 术语库解析、手工增删保留注释与 example-glossary.txt 自动初始化。"""
+    store = GlossaryStore(tmp_path / "glossaries")
+    example_tpl = Path(__file__).resolve().parents[2] / "example-glossary.txt"
+    store.ensure_example_glossary(example_tpl)
+
+    listed = store.list_glossaries()
+    example_item = next(item for item in listed if item["filename"] == "example-glossary.txt")
+    assert example_item["enabled"] is False
+    assert any(t["source_term"] == "Kuzuha" and t["target_term"] == "葛叶" for t in example_item["terms"])
+
+    # 默认手工添加写入简化 custom-glossary.txt
+    manual_doc = store.add_manual_term("Acheron", "黄泉", target_language="zh-CN")
+    assert manual_doc["filename"] == "custom-glossary.txt"
+    txt_raw = (tmp_path / "glossaries" / "custom-glossary.txt").read_text(encoding="utf-8")
+    assert "Acheron = 黄泉" in txt_raw
+    assert "# @target_language: zh-CN" in txt_raw
+
+    removed_doc = store.remove_term("custom-glossary.txt", "Acheron")
+    assert removed_doc is not None
+    assert removed_doc["terms"] == []
+
+    # 启用示例库后应出现在提示词术语列表中
+    store.set_file_enabled("example-glossary.txt", True)
+    prompt_block = store.format_for_prompt("zh-CN")
+    assert "Kuzuha -> 葛叶" in prompt_block

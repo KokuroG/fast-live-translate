@@ -3,12 +3,42 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+_STRONG_END_RE = re.compile(r"[。！？.!?…]+[\"”’」』）)]*$")
+_CJK_LANGS = {"zh-CN", "ja", "ko"}
+
+
+def normalize_subtitle_text(text: str, target_language: str = "") -> str:
+    """清洗录入字幕中的多余空白、重复标点及中英文混排冗余空格。"""
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if not cleaned:
+        return ""
+    cleaned = re.sub(r"([，。！？；：、,.!?;:])\1+", r"\1", cleaned)
+    if target_language in _CJK_LANGS:
+        cleaned = re.sub(r"([\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af])\s+([，。！？；：、,.!?;:])", r"\1\2", cleaned)
+    return cleaned.strip()
+
+
+def _join_fragments(prev: str, nxt: str, is_cjk: bool) -> str:
+    """将两条相邻字幕片段平滑拼接为一个自然单句。"""
+    p = prev.strip()
+    n = nxt.strip()
+    if not p:
+        return n
+    if not n:
+        return p
+    if is_cjk:
+        if p[-1] in "，。！？；：、,.!?;:" or n[0] in "，。！？；：、,.!?;:":
+            return f"{p}{n}"
+        return f"{p}，{n}"
+    return f"{p} {n}"
 
 
 def _format_srt_timestamp(seconds: float) -> str:
@@ -159,8 +189,171 @@ class TranscriptStore:
 
             return entry
 
+    def _rewrite_all_formats_locked(self) -> None:
+        """在持锁状态下重写当前会话的 JSONL、TXT 与 SRT 三个格式文件。"""
+        if not self._session_stem:
+            return
+        for idx, item in enumerate(self._entries, start=1):
+            item.index = idx
+
+        jsonl_path = self.transcripts_dir / f"{self._session_stem}.jsonl"
+        tmp_jsonl = jsonl_path.with_suffix(".jsonl.tmp")
+        with tmp_jsonl.open("w", encoding="utf-8") as f:
+            for item in self._entries:
+                f.write(json.dumps(item.to_dict(), ensure_ascii=False) + "\n")
+        tmp_jsonl.replace(jsonl_path)
+
+        txt_path = self.transcripts_dir / f"{self._session_stem}.txt"
+        tmp_txt = txt_path.with_suffix(".txt.tmp")
+        with tmp_txt.open("w", encoding="utf-8") as f:
+            for item in self._entries:
+                display_text = item.corrected_text or item.translated_text
+                if item.source_text:
+                    f.write(f"[{item.timestamp}] {display_text} ({item.source_text})\n")
+                else:
+                    f.write(f"[{item.timestamp}] {display_text}\n")
+        tmp_txt.replace(txt_path)
+
+        srt_path = self.transcripts_dir / f"{self._session_stem}.srt"
+        tmp_srt = srt_path.with_suffix(".srt.tmp")
+        with tmp_srt.open("w", encoding="utf-8") as f:
+            for item in self._entries:
+                display_text = item.corrected_text or item.translated_text
+                f.write(
+                    f"{item.index}\n"
+                    f"{_format_srt_timestamp(item.elapsed_start_sec)} --> "
+                    f"{_format_srt_timestamp(item.elapsed_end_sec)}\n"
+                    f"{display_text}\n\n"
+                )
+        tmp_srt.replace(srt_path)
+
+    def append_or_merge_sentence(
+        self,
+        source_text: str,
+        translated_text: str,
+        target_language: str,
+        topic: str = "",
+        elapsed_start_sec: float | None = None,
+        elapsed_end_sec: float | None = None,
+        allow_merge: bool = True,
+        max_gap_sec: float = 2.5,
+    ) -> tuple[TranscriptEntry, bool]:
+        """录入单句字幕并在满足条件时与上一条未完结残句自动合并。
+
+        返回:
+            (TranscriptEntry 实例, 是否合并进了上一条记录) 元组。
+        """
+        clean_src = normalize_subtitle_text(source_text, target_language="")
+        clean_tgt = normalize_subtitle_text(translated_text, target_language=target_language)
+
+        with self._lock:
+            if allow_merge and self._entries and self._session_stem:
+                prev = self._entries[-1]
+                assert self._session_started_at is not None
+                elapsed_now = max(
+                    0.2,
+                    (datetime.now() - self._session_started_at).total_seconds(),
+                )
+                curr_start = (
+                    elapsed_start_sec
+                    if elapsed_start_sec is not None
+                    else max(prev.elapsed_end_sec, elapsed_now - 1.0)
+                )
+                curr_end = (
+                    elapsed_end_sec
+                    if elapsed_end_sec is not None
+                    else max(curr_start + 0.4, elapsed_now)
+                )
+                gap = max(0.0, curr_start - prev.elapsed_end_sec)
+                is_cjk = target_language in _CJK_LANGS
+                max_len = 120 if is_cjk else 240
+                prev_text = prev.corrected_text or prev.translated_text
+                prev_incomplete = not _STRONG_END_RE.search(prev_text.strip())
+                is_short_tail = len(clean_tgt) <= 4
+                within_limit = (len(prev_text) + len(clean_tgt) + 1) <= max_len
+
+                if (
+                    prev.target_language == target_language
+                    and gap <= max_gap_sec
+                    and within_limit
+                    and (prev_incomplete or is_short_tail)
+                ):
+                    prev.source_text = normalize_subtitle_text(
+                        _join_fragments(prev.source_text, clean_src, is_cjk=False)
+                    )
+                    prev.translated_text = normalize_subtitle_text(
+                        _join_fragments(prev.translated_text, clean_tgt, is_cjk=is_cjk),
+                        target_language=target_language,
+                    )
+                    if prev.corrected_text is not None:
+                        prev.corrected_text = normalize_subtitle_text(
+                            _join_fragments(prev.corrected_text, clean_tgt, is_cjk=is_cjk),
+                            target_language=target_language,
+                        )
+                    prev.elapsed_end_sec = round(max(prev.elapsed_end_sec, curr_end), 3)
+                    if topic.strip():
+                        prev.topic = topic.strip()
+                    self._rewrite_all_formats_locked()
+                    return prev, True
+
+        entry = self.append_sentence(
+            source_text=clean_src,
+            translated_text=clean_tgt,
+            target_language=target_language,
+            topic=topic,
+            elapsed_start_sec=elapsed_start_sec,
+            elapsed_end_sec=elapsed_end_sec,
+        )
+        return entry, False
+
+    def merge_entries(self, entry_ids: list[str], merged_text: str) -> dict[str, Any] | None:
+        """将当前会话中连续的多条字幕记录合并为一条优化后的完整单句并重写落盘文件。"""
+        clean_ids = [str(eid).strip() for eid in entry_ids if str(eid).strip()]
+        if len(clean_ids) < 2:
+            return None
+
+        with self._lock:
+            if not self._session_stem or not self._entries:
+                return None
+
+            id_to_pos = {item.entry_id: idx for idx, item in enumerate(self._entries)}
+            if any(eid not in id_to_pos for eid in clean_ids):
+                return None
+
+            positions = [id_to_pos[eid] for eid in clean_ids]
+            if positions != list(range(positions[0], positions[0] + len(positions))):
+                return None
+
+            start_pos = positions[0]
+            end_pos = positions[-1]
+            group = self._entries[start_pos : end_pos + 1]
+            kept = group[0]
+            removed_ids = [item.entry_id for item in group[1:]]
+
+            combined_source = normalize_subtitle_text(
+                " ".join(item.source_text for item in group if item.source_text.strip())
+            )
+            cleaned_merged = normalize_subtitle_text(
+                merged_text,
+                target_language=kept.target_language,
+            )
+            if not cleaned_merged:
+                return None
+
+            kept.source_text = combined_source
+            kept.translated_text = cleaned_merged
+            kept.corrected_text = cleaned_merged
+            kept.elapsed_end_sec = round(max(item.elapsed_end_sec for item in group), 3)
+
+            del self._entries[start_pos + 1 : end_pos + 1]
+            self._rewrite_all_formats_locked()
+            return {
+                "kept_entry": kept.to_dict(),
+                "removed_ids": removed_ids,
+            }
+
     def apply_correction(self, entry_id: str, corrected_text: str) -> TranscriptEntry | None:
-        """为已保存的字幕条目补充后台修正译文并重写当日 JSONL 记录。
+        """为已保存的字幕条目补充后台修正译文并同步重写全部格式记录。
 
         参数:
             entry_id: 目标字幕条目唯一标识。
@@ -173,18 +366,16 @@ class TranscriptStore:
             target_entry: TranscriptEntry | None = None
             for item in self._entries:
                 if item.entry_id == entry_id:
-                    item.corrected_text = corrected_text.strip()
+                    item.corrected_text = normalize_subtitle_text(
+                        corrected_text,
+                        target_language=item.target_language,
+                    )
                     target_entry = item
                     break
             if target_entry is None or not self._session_stem:
                 return None
 
-            jsonl_path = self.transcripts_dir / f"{self._session_stem}.jsonl"
-            tmp_path = jsonl_path.with_suffix(".tmp")
-            with tmp_path.open("w", encoding="utf-8") as f:
-                for item in self._entries:
-                    f.write(json.dumps(item.to_dict(), ensure_ascii=False) + "\n")
-            tmp_path.replace(jsonl_path)
+            self._rewrite_all_formats_locked()
             return target_entry
 
     def get_recent_entries(self, limit: int = 25) -> list[TranscriptEntry]:

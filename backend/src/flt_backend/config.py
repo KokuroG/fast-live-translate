@@ -75,6 +75,8 @@ class AppConfig(BaseModel):
     topic_detection_enabled: bool = True
     web_research_enabled: bool = True
     auto_sync_glossary: bool = True
+    sentence_merge_enabled: bool = True
+    sentence_optimize_enabled: bool = True
     detected_topic: str = ""
     research_batch_size: int = Field(default=3, ge=1, le=10)
     research_interval_sec: int = Field(default=8, ge=3, le=60)

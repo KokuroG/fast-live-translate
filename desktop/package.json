@@ -60,6 +60,10 @@
       {
         "from": "../TRANSLATOR.md",
         "to": "TRANSLATOR.md"
+      },
+      {
+        "from": "../example-glossary.txt",
+        "to": "example-glossary.txt"
       }
     ],
     "extraFiles": [

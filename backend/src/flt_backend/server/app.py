@@ -48,7 +48,7 @@ class ManualTermRequest(BaseModel):
     source_term: str
     target_term: str
     target_language: str | None = None
-    filename: str = "custom-glossary.json"
+    filename: str = "custom-glossary.txt"
 
 
 class DeleteTermRequest(BaseModel):
@@ -82,6 +82,9 @@ class RuntimeContainer:
         self.config_manager = ConfigManager(project_root=project_root)
         self.transcript_store = TranscriptStore(self.config_manager.transcripts_dir)
         self.glossary_store = GlossaryStore(self.config_manager.glossaries_dir)
+        self.glossary_store.ensure_example_glossary(
+            self.config_manager.project_root / "example-glossary.txt"
+        )
 
         self._ws_clients: set[WebSocket] = set()
         self._loop: asyncio.AbstractEventLoop | None = None
