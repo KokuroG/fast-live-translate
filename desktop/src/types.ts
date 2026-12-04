@@ -31,6 +31,8 @@ export interface AppConfig {
   topic_detection_enabled: boolean;
   web_research_enabled: boolean;
   auto_sync_glossary: boolean;
+  sentence_merge_enabled: boolean;
+  sentence_optimize_enabled: boolean;
   detected_topic: string;
   research_batch_size: number;
   research_interval_sec: number;
@@ -119,6 +121,8 @@ export type LiveWsEvent =
   | { type: "audio.level"; level: number }
   | { type: "subtitle.delta"; source_text: string; translated_text: string }
   | { type: "subtitle.final"; entry: TranscriptEntry }
+  | { type: "subtitle.updated"; entry: TranscriptEntry }
+  | { type: "subtitle.merged"; kept_entry: TranscriptEntry; removed_ids: string[] }
   | { type: "subtitle.corrected"; entry_id: string; corrected_text: string }
   | { type: "subtitle.cleared" }
   | { type: "topic.updated"; topic: string }

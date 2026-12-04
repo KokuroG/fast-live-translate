@@ -135,6 +135,25 @@ export function OverlayApp() {
             setDraftSource("");
             setDraftTranslated("");
             setEntries((prev) => [...prev.slice(-499), event.entry]);
+          } else if (event.type === "subtitle.updated") {
+            setDraftSource("");
+            setDraftTranslated("");
+            setEntries((prev) =>
+              prev.some((item) => item.entry_id === event.entry.entry_id)
+                ? prev.map((item) =>
+                    item.entry_id === event.entry.entry_id ? event.entry : item,
+                  )
+                : [...prev.slice(-499), event.entry],
+            );
+          } else if (event.type === "subtitle.merged") {
+            const removed = new Set(event.removed_ids);
+            setEntries((prev) =>
+              prev
+                .filter((item) => !removed.has(item.entry_id))
+                .map((item) =>
+                  item.entry_id === event.kept_entry.entry_id ? event.kept_entry : item,
+                ),
+            );
           } else if (event.type === "subtitle.corrected") {
             setEntries((prev) =>
               prev.map((item) =>

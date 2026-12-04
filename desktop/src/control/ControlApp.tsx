@@ -139,6 +139,25 @@ export function ControlApp() {
             setDraftSource("");
             setDraftTranslated("");
             setEntries((prev) => [...prev.slice(-149), event.entry]);
+          } else if (event.type === "subtitle.updated") {
+            setDraftSource("");
+            setDraftTranslated("");
+            setEntries((prev) =>
+              prev.some((item) => item.entry_id === event.entry.entry_id)
+                ? prev.map((item) =>
+                    item.entry_id === event.entry.entry_id ? event.entry : item,
+                  )
+                : [...prev.slice(-149), event.entry],
+            );
+          } else if (event.type === "subtitle.merged") {
+            const removed = new Set(event.removed_ids);
+            setEntries((prev) =>
+              prev
+                .filter((item) => !removed.has(item.entry_id))
+                .map((item) =>
+                  item.entry_id === event.kept_entry.entry_id ? event.kept_entry : item,
+                ),
+            );
           } else if (event.type === "subtitle.corrected") {
             setEntries((prev) =>
               prev.map((item) =>
@@ -873,6 +892,30 @@ export function ControlApp() {
               checked={config?.echo_target_language ?? true}
               onChange={(e) =>
                 void updateConfigPatch({ echo_target_language: e.target.checked })
+              }
+            />
+          </label>
+
+          <label className="switch-item">
+            <span>单句自动合并</span>
+            <input
+              type="checkbox"
+              {...({ switch: "" } as Record<string, string>)}
+              checked={config?.sentence_merge_enabled ?? true}
+              onChange={(e) =>
+                void updateConfigPatch({ sentence_merge_enabled: e.target.checked })
+              }
+            />
+          </label>
+
+          <label className="switch-item">
+            <span>译文实时优化</span>
+            <input
+              type="checkbox"
+              {...({ switch: "" } as Record<string, string>)}
+              checked={config?.sentence_optimize_enabled ?? true}
+              onChange={(e) =>
+                void updateConfigPatch({ sentence_optimize_enabled: e.target.checked })
               }
             />
           </label>

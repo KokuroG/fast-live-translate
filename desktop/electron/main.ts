@@ -100,6 +100,12 @@ async function ensureBackendRunning(): Promise<void> {
       fs.copyFileSync(bundledTranslator, userTranslator);
     }
 
+    const bundledExampleGlossary = path.join(process.resourcesPath, "example-glossary.txt");
+    const userExampleGlossary = path.join(runtimeRoot, "data", "glossaries", "example-glossary.txt");
+    if (!fs.existsSync(userExampleGlossary) && fs.existsSync(bundledExampleGlossary)) {
+      fs.copyFileSync(bundledExampleGlossary, userExampleGlossary);
+    }
+
     command = path.join(process.resourcesPath, "backend", "flt-backend.exe");
     args = [];
   } else {
